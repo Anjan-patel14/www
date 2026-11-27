@@ -1534,9 +1534,6 @@ export async function textToPdf(
     if (!rawText.trim()) {
       throw new AppError('VALIDATE', 'INVALID_PDF', 'Please enter some text first.');
     }
-    if (rawText.length > 200000) {
-      throw new AppError('VALIDATE', 'TOO_LARGE', 'Text exceeds the 200,000 character limit.');
-    }
 
     let hasNonLatin = false;
     for (let i = 0; i < rawText.length; i++) {
@@ -1584,34 +1581,70 @@ export async function textToPdf(
     const fontSize = options.fontSize;
     const lineHeight = fontSize * options.lineSpacing;
 
+    const badCharCache = new Map<string, boolean>();
+    const sanitizeForFont = (input: string, activeFont: typeof font): string => {
+      try {
+        activeFont.widthOfTextAtSize(input, fontSize);
+        return input;
+      } catch {
+        let out = '';
+        for (const ch of input) {
+          let isBad = badCharCache.get(ch);
+          if (isBad === undefined) {
+            try {
+              activeFont.widthOfTextAtSize(ch, fontSize);
+              isBad = false;
+            } catch {
+              isBad = true;
+            }
+            badCharCache.set(ch, isBad);
+          }
+          out += isBad ? '?' : ch;
+        }
+        return out;
+      }
+    };
+
     const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\t/g, '    ');
     const paragraphs = normalized.split('\n');
 
-    onProgress(25, 'Formatting lines and word-wrapping...');
+    onProgress(20, 'Formatting lines and word-wrapping...');
     await yieldToMain();
     throwIfAborted(signal);
 
     const wrappedLines: { text: string; isTitle?: boolean; isBlank?: boolean }[] = [];
 
     if (options.title.trim()) {
-      wrappedLines.push({ text: options.title.trim(), isTitle: true });
+      const cleanTitle = sanitizeForFont(options.title.trim(), bfont);
+      wrappedLines.push({ text: cleanTitle, isTitle: true });
       wrappedLines.push({ text: '', isBlank: true });
     }
 
-    for (const para of paragraphs) {
-      if (para.trim() === '') {
+    const totalParagraphs = Math.max(1, paragraphs.length);
+    for (let p = 0; p < paragraphs.length; p++) {
+      if (p > 0 && p % 100 === 0) {
+        onProgress(
+          Math.round(20 + (p / totalParagraphs) * 30),
+          `Formatting paragraph ${p.toLocaleString()} of ${totalParagraphs.toLocaleString()}...`
+        );
+        await yieldToMain();
+        throwIfAborted(signal);
+      }
+
+      const rawPara = paragraphs[p];
+      if (rawPara.trim() === '') {
         wrappedLines.push({ text: '', isBlank: true });
         continue;
       }
 
+      const para = sanitizeForFont(rawPara, font);
       const words = para.split(' ');
       let currentLine = '';
 
       for (let w = 0; w < words.length; w++) {
         const word = words[w];
         const testLine = currentLine === '' ? word : `${currentLine} ${word}`;
-        const currentFont = options.title.trim() && wrappedLines.length === 0 ? bfont : font;
-        const testWidth = currentFont.widthOfTextAtSize(testLine, fontSize);
+        const testWidth = font.widthOfTextAtSize(testLine, fontSize);
 
         if (testWidth <= printableWidth) {
           currentLine = testLine;
@@ -1620,12 +1653,12 @@ export async function textToPdf(
             wrappedLines.push({ text: currentLine });
             currentLine = '';
           }
-          const wordWidth = currentFont.widthOfTextAtSize(word, fontSize);
+          const wordWidth = font.widthOfTextAtSize(word, fontSize);
           if (wordWidth > printableWidth) {
             let chunk = '';
             for (let c = 0; c < word.length; c++) {
               const testChunk = chunk + word[c];
-              if (currentFont.widthOfTextAtSize(testChunk, fontSize) <= printableWidth) {
+              if (font.widthOfTextAtSize(testChunk, fontSize) <= printableWidth) {
                 chunk = testChunk;
               } else {
                 if (chunk) wrappedLines.push({ text: chunk });
@@ -1707,7 +1740,11 @@ export async function textToPdf(
     const pdfPages = pagesLines.map(() => pdfDoc.addPage([pageWidth, pageHeight]));
 
     for (let pIndex = 0; pIndex < pagesLines.length; pIndex++) {
-      if (pIndex % 10 === 0) {
+      if (pIndex > 0 && pIndex % 10 === 0) {
+        onProgress(
+          Math.round(75 + (pIndex / totalPages) * 15),
+          `Rendering page ${pIndex + 1} of ${totalPages}...`
+        );
         await yieldToMain();
         throwIfAborted(signal);
       }
@@ -1717,7 +1754,7 @@ export async function textToPdf(
       const pageNum = pIndex + 1;
 
       if (options.headerText.trim()) {
-        const hText = options.headerText.trim().slice(0, 80);
+        const hText = sanitizeForFont(options.headerText.trim().slice(0, 80), font);
         page.drawText(hText, {
           x: margin,
           y: pageHeight - margin / 2,
@@ -1729,7 +1766,7 @@ export async function textToPdf(
 
       const footerParts: string[] = [];
       if (options.footerText.trim()) {
-        footerParts.push(options.footerText.trim().slice(0, 80));
+        footerParts.push(sanitizeForFont(options.footerText.trim().slice(0, 80), font));
       }
       if (options.showPageNumbers) {
         footerParts.push(`Page ${pageNum} of ${totalPages}`);

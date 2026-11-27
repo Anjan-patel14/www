@@ -568,7 +568,7 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
       {
         title: 'Type, paste, or load text',
         description:
-          'Type or paste your text into the large textarea above, or click Load a .txt file to upload a local text document up to 5 MB.',
+          'Type or paste your text of any length into the large textarea above, or click Load a .txt file to import a local plain text document.',
       },
       {
         title: 'Customize page and typography options',
@@ -589,7 +589,7 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
     whyUseHeading: 'Why use AJN PDF to convert text to PDF',
     whyUseParagraphs: [
       'Drafts, journal entries, personal notes, and meeting minutes frequently contain private, sensitive information that you do not want transmitted across the internet to a remote server. Because AJN PDF processes all text formatting and PDF compilation inside your local browser tab, your words never leave your device.',
-      'Our tool also gives you granular control over typography and layout without cluttering your screen: you can enable centered page numbers ("Page X of Y"), add optional header and footer text repeated across pages, and handle up to 200,000 characters smoothly with background chunk yielding so your browser tab never freezes.',
+      'Our tool also gives you granular control over typography and layout without cluttering your screen: you can enable centered page numbers ("Page X of Y"), add optional header and footer text repeated across pages, and convert long documents with no character cap using background chunk yielding so your browser tab stays responsive.',
     ],
     tipsHeading: 'Tips for best results',
     tips: [
@@ -603,7 +603,7 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
       'Images, tables, and rich text styling (such as bold or italic formatting within body text) are not supported since this tool processes plain text input.',
       'Complex non-Latin scripts (like Devanagari or Telugu) have limited font shaping support in basic client-side PDF libraries; please check the visual preview before sharing.',
       'Emoji characters and unmapped special glyphs are replaced with question marks to prevent PDF rendering errors.',
-      'Very large documents exceeding 200,000 characters or files larger than 5 MB for .txt uploads are capped to protect browser memory.',
+      'Because conversion runs locally inside your browser tab, extremely long documents depend on your device memory and may take extra seconds to wrap and paginate.',
     ],
     problemsHeading: 'Common problems and fixes',
     problems: [
@@ -613,7 +613,7 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
       },
       {
         problem: 'A .txt file upload is rejected as unsupported.',
-        fix: 'Ensure your file has a .txt extension and is encoded in UTF-8 format under 5 MB in size.',
+        fix: 'Ensure your file has a .txt extension and is encoded in standard UTF-8 plain text format.',
       },
       {
         problem: 'Long sentences run off the edge of the page.',
@@ -627,7 +627,7 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
       },
       {
         question: 'What file formats can I load into the converter?',
-        answer: 'You can type or paste text directly, or upload plain text files with a .txt extension up to 5 MB.',
+        answer: 'You can type or paste text directly with no character limit, or load local UTF-8 plain text files with a .txt extension.',
       },
       {
         question: 'Can I include page numbers on every page?',
@@ -639,7 +639,7 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
       },
       {
         question: 'How many characters can I convert in one document?',
-        answer: 'The textarea accepts up to 200,000 characters, processed in chunks with background yielding to keep your browser responsive.',
+        answer: 'There is no fixed character limit. Long texts are processed in chunks with background yielding to keep your browser responsive.',
       },
       {
         question: 'Does Text to PDF add any watermark to the document?',

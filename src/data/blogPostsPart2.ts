@@ -311,8 +311,8 @@ export const BLOG_POSTS_PART_2: BlogPost[] = [
       {
         heading: 'Step 1: Gather and review your text notes',
         paragraphs: [
-          'Before converting, open your notes app or text file and do a quick review. Ensure your paragraphs are structured clearly and unwanted line breaks or stray clipboard characters are cleaned up. AJN PDF Text to PDF accepts up to 200,000 characters typed or pasted directly into the browser workspace.',
-          'Alternatively, if your notes are saved as a local document on your phone, you can tap the Load a .txt file button to upload a UTF-8 encoded text file up to 5 MB in size. The tool automatically validates the file extension, strips any invisible byte order marks (BOM), and populates the text area for editing.',
+          'Before converting, open your notes app or text file and do a quick review. Ensure your paragraphs are structured clearly and unwanted line breaks or stray clipboard characters are cleaned up. AJN PDF Text to PDF lets you type or paste text of any length directly into the browser workspace without artificial character caps.',
+          'Alternatively, if your notes are saved as a local document on your phone, you can tap the Load a .txt file button to open any UTF-8 encoded plain text file directly from your device. The tool automatically validates the file extension, strips any invisible byte order marks (BOM), and populates the text area for editing.',
         ],
       },
       {

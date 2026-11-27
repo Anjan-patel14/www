@@ -52,7 +52,6 @@ export default function TextToPdfPage() {
 
   const charCount = text.length;
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
-  const isOverLimit = charCount > 200000;
 
   const handleTxtFileLoaded = async (file: File) => {
     setError(null);
@@ -61,14 +60,6 @@ export default function TextToPdfPage() {
         message: `"${file.name}" is not a supported .txt file.`,
         name: 'text-to-pdf / VALIDATE / UNSUPPORTED_TYPE',
         code: 'UNSUPPORTED_TYPE',
-      });
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setError({
-        message: `"${file.name}" exceeds the 5 MB .txt file limit.`,
-        name: 'text-to-pdf / VALIDATE / TOO_LARGE',
-        code: 'TOO_LARGE',
       });
       return;
     }
@@ -114,14 +105,6 @@ export default function TextToPdfPage() {
         message: 'Please enter some text first.',
         name: 'text-to-pdf / VALIDATE / INVALID_PDF',
         code: 'INVALID_PDF',
-      });
-      return;
-    }
-    if (isOverLimit) {
-      setError({
-        message: 'Text exceeds the 200,000 character limit.',
-        name: 'text-to-pdf / VALIDATE / TOO_LARGE',
-        code: 'TOO_LARGE',
       });
       return;
     }
@@ -322,18 +305,8 @@ export default function TextToPdfPage() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="Type or paste your text here..."
-              className={`w-full p-4 rounded-xl border bg-white text-sm text-gray-900 focus:outline-none focus:ring-2 font-mono leading-relaxed transition-colors ${
-                isOverLimit
-                  ? 'border-red-300 focus:ring-red-200 focus:border-red-500'
-                  : 'border-gray-300 focus:ring-brand/30 focus:border-brand'
-              }`}
+              className="w-full p-4 rounded-xl border border-gray-300 bg-white text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand font-mono leading-relaxed transition-colors"
             />
-
-            {isOverLimit && (
-              <p className="mt-1.5 text-xs font-medium text-red-600">
-                Text exceeds 200,000 characters limit. Please shorten your text for reliable performance.
-              </p>
-            )}
           </div>
 
           {/* Options Grid */}
@@ -485,7 +458,7 @@ export default function TextToPdfPage() {
             <button
               type="button"
               onClick={handleGenerate}
-              disabled={!text.trim() || isOverLimit}
+              disabled={!text.trim()}
               className="w-full sm:w-auto min-h-[48px] px-8 py-3 rounded-xl bg-brand text-white font-semibold text-base shadow-sm hover:bg-brand-hover active:bg-brand-pressed disabled:opacity-50 disabled:pointer-events-none transition-colors"
             >
               Convert to PDF
