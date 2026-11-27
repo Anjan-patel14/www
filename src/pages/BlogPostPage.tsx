@@ -1,0 +1,180 @@
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { BLOG_POSTS } from '../data/blogPosts';
+import { SITE_CONFIG } from '../config/site';
+import { SeoHead } from '../components/SeoHead';
+import { Breadcrumbs } from '../components/Breadcrumbs';
+import { AdSlot } from '../components/AdSlot';
+
+export default function BlogPostPage() {
+  const { slug } = useParams<{ slug: string }>();
+  const post = BLOG_POSTS.find((p) => p.slug === slug);
+
+  if (!post) {
+    return (
+      <>
+        <SeoHead
+          title="Article Not Found | AJN PDF"
+          description="The requested article could not be found on AJN PDF."
+          path={`/blog/${slug ?? ''}`}
+          noindex
+        />
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 text-center">
+          <h1 className="text-3xl font-bold text-gray-900 mb-3">Article not found</h1>
+          <p className="text-gray-600 mb-6">
+            We could not find the article you were looking for. Browse all guides on our blog.
+          </p>
+          <Link
+            to="/blog"
+            className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-brand text-white text-sm font-medium hover:bg-brand-hover transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            Back to Blog
+          </Link>
+        </div>
+      </>
+    );
+  }
+
+  const path = `/blog/${post.slug}`;
+  const breadcrumbs = [
+    { name: 'Home', path: '/' },
+    { name: 'Blog', path: '/blog' },
+    { name: post.title, path },
+  ];
+
+  const articleSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: post.title,
+    description: post.seoDescription,
+    articleSection: post.category,
+    datePublished: post.publishedIso,
+    dateModified: post.modifiedIso,
+    author: {
+      '@type': 'Organization',
+      name: post.author,
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: SITE_CONFIG.name,
+      url: SITE_CONFIG.url,
+    },
+    mainEntityOfPage: `${SITE_CONFIG.url}${path}`,
+  };
+
+  const relatedPosts = post.relatedSlugs
+    .map((relSlug) => BLOG_POSTS.find((p) => p.slug === relSlug))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+  return (
+    <>
+      <SeoHead
+        title={post.seoTitle}
+        description={post.seoDescription}
+        path={path}
+        type="article"
+        breadcrumbs={breadcrumbs}
+        jsonLd={articleSchema}
+      />
+
+      <article className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-12">
+        <Breadcrumbs items={breadcrumbs} />
+
+        <header className="mb-8">
+          <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-gray-500 mb-3">
+            <Link
+              to={`/blog?category=${encodeURIComponent(post.category)}`}
+              className="font-semibold text-brand-hover bg-brand-tint px-2.5 py-0.5 rounded-md hover:bg-brand-tint-border/50 transition-colors"
+            >
+              {post.category}
+            </Link>
+            <span aria-hidden="true">·</span>
+            <span>By {post.author}</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Published <time dateTime={post.publishedIso}>{post.publishedAt}</time>
+            </span>
+            {post.modifiedIso && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>
+                  Updated <time dateTime={post.modifiedIso}>{post.modifiedAt}</time>
+                </span>
+              </>
+            )}
+            <span aria-hidden="true">·</span>
+            <span>{post.readTime}</span>
+          </div>
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-gray-900 leading-tight [text-wrap:balance]">
+            {post.title}
+          </h1>
+          <p className="mt-3 text-lg text-gray-600 leading-relaxed">{post.excerpt}</p>
+        </header>
+
+        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 sm:p-8 space-y-8">
+          {post.sections.map((section) => (
+            <section key={section.heading}>
+              <h2 className="text-xl sm:text-2xl font-bold text-gray-900 mb-3">
+                {section.heading}
+              </h2>
+              <div className="space-y-4 text-gray-700 leading-relaxed">
+                {section.paragraphs.map((para, i) => (
+                  <p key={i}>{para}</p>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+
+        <AdSlot id={`blog-post-${post.slug}-in-article`} placement="blog-in-article" />
+
+        {/* Call to Action linking to relevant tool */}
+        <div className="mt-8 bg-brand-tint border border-brand-tint-border rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900">Try it in your browser now</h2>
+            <p className="text-sm text-gray-700 mt-0.5">
+              Free and client-side—your files never leave your device.
+            </p>
+          </div>
+          <Link
+            to={post.relatedToolPath}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand-hover active:bg-brand-pressed transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>{post.relatedToolName}</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </Link>
+        </div>
+
+        {/* 2 Related Posts */}
+        {relatedPosts.length > 0 && (
+          <section className="mt-12">
+            <h2 className="text-xl font-bold text-gray-900 mb-4">Related articles</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {relatedPosts.map((other) => (
+                <Link
+                  key={other.slug}
+                  to={`/blog/${other.slug}`}
+                  className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 hover:border-brand-tint-border transition-colors flex flex-col justify-between"
+                >
+                  <div>
+                    <p className="text-xs text-gray-500 mb-1.5">
+                      {other.category} · {other.publishedAt} · {other.readTime}
+                    </p>
+                    <h3 className="text-base font-semibold text-gray-900 mb-2 leading-snug">
+                      {other.title}
+                    </h3>
+                  </div>
+                  <span className="text-sm font-medium text-brand inline-flex items-center gap-1">
+                    <span>Read article</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+      </article>
+    </>
+  );
+}
