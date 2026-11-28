@@ -1,17 +1,19 @@
 {
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
     {
-      "source": "/((?!\\.well-known/).*)",
+      "source": "/:path*",
       "has": [
         {
           "type": "host",
           "value": "ajnpdf.com"
         }
       ],
-      "destination": "https://www.ajnpdf.com/$1",
-      "permanent": true
+      "destination": "https://www.ajnpdf.com/:path*",
+      "statusCode": 301
     }
   ],
   "headers": [
