@@ -5,7 +5,10 @@
   "trailingSlash": false,
   "functions": {
     "api/gate.ts": {
-      "includeFiles": "{server/admin-manifest.json,dist/404.html}"
+      "includeFiles": "{server/admin-manifest.json,dist/404/index.html,dist/404.html}"
+    },
+    "api/admin/**/*.ts": {
+      "includeFiles": "firebase-applet-config.json"
     }
   },
   "redirects": [

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import bundledFirebaseConfig from '../firebase-applet-config.json';
 
 let ephemeralDevSessionSecret: string | null = null;
 
@@ -78,7 +79,7 @@ export function getFirebaseAppletConfig(rootDir = process.cwd()): FirebaseApplet
   const envApiKey = (process.env.FIREBASE_API_KEY || '').trim();
   const envDbId = (process.env.FIREBASE_DATABASE_ID || '').trim();
 
-  let fileConfig: Partial<FirebaseAppletConfig> = {};
+  let fileConfig: Partial<FirebaseAppletConfig> = bundledFirebaseConfig as Partial<FirebaseAppletConfig>;
   const candidates = [
     path.join(rootDir, 'firebase-applet-config.json'),
     path.join(process.cwd(), 'firebase-applet-config.json'),
