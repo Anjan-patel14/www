@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import bundledFirebaseConfig from '../firebase-applet-config.json';
+import bundledFirebaseConfig from '../firebase-applet-config.json' with { type: 'json' };
 
 let ephemeralDevSessionSecret: string | null = null;
 
@@ -28,7 +28,7 @@ export interface ServerConfigStatus {
   analyticsFlagEnabled: boolean;
   isProduction: boolean;
   rateLimiterBackend: 'upstash-redis' | 'memory-dev-only';
-  sessionStoreBackend: 'upstash-redis' | 'memory-dev-only';
+  sessionStoreBackend: 'upstash-redis' | 'signed-stateless-cookie';
 }
 
 export function isProductionRuntime(): boolean {
@@ -177,6 +177,6 @@ export function getServerConfigStatus(): ServerConfigStatus {
     analyticsFlagEnabled: process.env.VITE_ANALYTICS_ENABLED === 'true',
     isProduction: isProductionRuntime(),
     rateLimiterBackend: backend,
-    sessionStoreBackend: backend,
+    sessionStoreBackend: redisConfigured ? 'upstash-redis' : 'signed-stateless-cookie',
   };
 }

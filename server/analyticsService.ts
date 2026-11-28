@@ -1,5 +1,5 @@
-import { getUpstashRedisConfig } from './env';
-import { ALLOWED_INTERNAL_ROUTES } from './seoValidation';
+import { getUpstashRedisConfig } from './env.js';
+import { ALLOWED_INTERNAL_ROUTES } from './seoValidation.js';
 
 export const ALLOWED_TOOL_IDS = [
   'merge-pdf',

@@ -1,7 +1,7 @@
-import { BLOG_POSTS } from '../src/data/blogPosts';
-import { getFirebaseAppletConfig, getVercelDeployHookUrl } from './env';
-import { listPublishedPostsFromFirestore } from './firebaseVerify';
-import { countMarkdownWords, type CmsFaqItem } from './seoValidation';
+import { BLOG_POSTS } from '../src/data/blogPosts.js';
+import { getFirebaseAppletConfig, getVercelDeployHookUrl } from './env.js';
+import { listPublishedPostsFromFirestore } from './firebaseVerify.js';
+import { countMarkdownWords, type CmsFaqItem } from './seoValidation.js';
 
 export interface CmsPostRecord {
   id: string;

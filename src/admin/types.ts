@@ -25,6 +25,7 @@ export interface SessionState {
   authConfigured: boolean;
   passwordAuthConfigured?: boolean;
   firebaseAuthConfigured?: boolean;
+  sessionSecretConfigured?: boolean;
 }
 
 export interface OverviewResponse {
@@ -32,6 +33,7 @@ export interface OverviewResponse {
   databaseConfigured: boolean;
   analyticsError: string | null;
   hasAnalyticsData: boolean;
+  staticBaselineSlugs?: string[];
   metrics: {
     totalPageViews: number;
     pageViewsToday: number;
@@ -100,6 +102,7 @@ export interface PagesResponse {
   range: { range: string; from: string; to: string };
   databaseConfigured: boolean;
   totalPublicPages: number;
+  staticBaselineSlugs?: string[];
   pages: Array<{
     path: string;
     title: string;

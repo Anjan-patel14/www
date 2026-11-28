@@ -38,7 +38,7 @@ function estimateReadTime(content: string): string {
 
 async function writeGeneratedFile(posts: BlogPost[]) {
   const fileContent = [
-    "import type { BlogPost } from './blogPostsPart1.ts';",
+    "import type { BlogPost } from './blogPostsPart1.js';",
     '',
     '// Auto-generated at build time by the build sync script when Firebase is configured.',
     '// Contains only published posts. Draft posts are never published automatically.',

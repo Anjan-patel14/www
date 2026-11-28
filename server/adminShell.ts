@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { getAdminPathToken } from './env';
-import { safeEqualStrings } from './crypto';
+import { getAdminPathToken } from './env.js';
+import { safeEqualStrings } from './crypto.js';
 
 interface AdminAssetManifest {
   js: string;

@@ -1,5 +1,5 @@
-import { BLOG_POSTS } from '../src/data/blogPosts';
-import { TOOLS_LIST, toCanonicalUrl } from '../src/config/site';
+import { BLOG_POSTS } from '../src/data/blogPosts.js';
+import { TOOLS_LIST, toCanonicalUrl } from '../src/config/site.js';
 import {
   aggregateDailyToolRuns,
   aggregateDailyViews,
@@ -10,17 +10,17 @@ import {
   parseDateRange,
   recordTrackEvent,
   validateTrackPayload,
-} from './analyticsService';
+} from './analyticsService.js';
 import {
   listAllCmsPosts,
   listRecentActivity,
   logAdminActivity,
   triggerVercelDeployHook,
-} from './blogService';
-import { verifyAdminCredentials } from './crypto';
-import { getAdminCredentials, getServerConfigStatus, getSessionSecret } from './env';
-import { checkFirestoreConnectivity, verifyFirebaseAdminIdToken } from './firebaseVerify';
-import { checkLoginRateLimit, checkTrackRateLimit, clearLoginRateLimit, recordFailedLoginAttempt } from './rateLimit';
+} from './blogService.js';
+import { verifyAdminCredentials } from './crypto.js';
+import { getAdminCredentials, getServerConfigStatus, getSessionSecret } from './env.js';
+import { checkFirestoreConnectivity, verifyFirebaseAdminIdToken } from './firebaseVerify.js';
+import { checkLoginRateLimit, checkTrackRateLimit, clearLoginRateLimit, recordFailedLoginAttempt } from './rateLimit.js';
 import {
   PRE_CSRF_COOKIE_NAME,
   SESSION_COOKIE_NAME,
@@ -34,8 +34,8 @@ import {
   verifySameOrigin,
   verifySessionCsrf,
   type AdminSession,
-} from './session';
-import { buildAdminShellHtml, isMatchingAdminPath, readPublic404Html } from './adminShell';
+} from './session.js';
+import { buildAdminShellHtml, isMatchingAdminPath, readPublic404Html } from './adminShell.js';
 
 export interface UnifiedRequest {
   method: string;
@@ -232,6 +232,7 @@ export async function handleAdminSession(req: UnifiedRequest): Promise<UnifiedRe
         Boolean(getSessionSecret()),
       passwordAuthConfigured: configStatus.adminCredentialsConfigured,
       firebaseAuthConfigured: configStatus.firebaseLoginConfigured,
+      sessionSecretConfigured: Boolean(getSessionSecret()),
     });
   }
 
@@ -246,6 +247,7 @@ export async function handleAdminSession(req: UnifiedRequest): Promise<UnifiedRe
         Boolean(getSessionSecret()),
       passwordAuthConfigured: configStatus.adminCredentialsConfigured,
       firebaseAuthConfigured: configStatus.firebaseLoginConfigured,
+      sessionSecretConfigured: Boolean(getSessionSecret()),
     },
     preCsrf ? { 'Set-Cookie': preCsrf.setCookie } : {}
   );
@@ -494,6 +496,7 @@ export async function handleAdminOverview(req: UnifiedRequest): Promise<UnifiedR
     databaseConfigured: postsResult.configured || analytics.configured,
     analyticsError: analytics.error,
     hasAnalyticsData,
+    staticBaselineSlugs: BLOG_POSTS.map((p) => p.slug),
     metrics: {
       totalPageViews: analytics.allTimeTotals.totalViews,
       pageViewsToday: analytics.allTimeTotals.viewsToday,
@@ -604,6 +607,7 @@ export async function handleAdminPages(req: UnifiedRequest): Promise<UnifiedResp
     range: { range, from, to },
     databaseConfigured: postsResult.configured || analytics.configured,
     totalPublicPages: pages.length,
+    staticBaselineSlugs: BLOG_POSTS.map((p) => p.slug),
     pages,
   });
 }

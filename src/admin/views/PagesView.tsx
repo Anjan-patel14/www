@@ -85,12 +85,22 @@ export function PagesView({ rangeFilter, onChangeRange, firebaseUser }: PagesVie
       }
     }
 
-    const pageMap = new Map(
-      serverData.pages.map((p) => [
-        p.path,
-        { ...p, views: p.views + (viewsByPath.get(p.path) || 0) },
-      ])
-    );
+    const staticBlogPaths = new Set((serverData.staticBaselineSlugs || []).map((slug) => `/blog/${slug}`));
+    const fsByPath = new Map((fsPosts || []).map((post) => [`/blog/${post.slug}`, post]));
+
+    const pageMap = new Map<string, PagesResponse['pages'][number]>();
+    for (const p of serverData.pages) {
+      if (fsPosts && p.group === 'Blog') {
+        const fsMatch = fsByPath.get(p.path);
+        if (fsMatch && fsMatch.status !== 'published') {
+          continue;
+        }
+        if (!fsMatch && !staticBlogPaths.has(p.path)) {
+          continue;
+        }
+      }
+      pageMap.set(p.path, { ...p, views: p.views + (viewsByPath.get(p.path) || 0) });
+    }
 
     if (fsPosts) {
       for (const post of fsPosts) {

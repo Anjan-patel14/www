@@ -1,5 +1,5 @@
-import { getUpstashRedisConfig, isProductionRuntime } from './env';
-import { sha256Hex } from './crypto';
+import { getUpstashRedisConfig, isProductionRuntime } from './env.js';
+import { sha256Hex } from './crypto.js';
 
 export interface RateLimitResult {
   allowed: boolean;

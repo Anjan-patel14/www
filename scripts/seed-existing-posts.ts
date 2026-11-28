@@ -1,8 +1,8 @@
 import dotenv from 'dotenv';
-import { getFirebaseAppletConfig } from '../server/env';
-import { listPublishedPostsFromFirestore } from '../server/firebaseVerify';
-import { BLOG_POSTS_PART_1 } from '../src/data/blogPostsPart1';
-import { BLOG_POSTS_PART_2 } from '../src/data/blogPostsPart2';
+import { getFirebaseAppletConfig } from '../server/env.js';
+import { listPublishedPostsFromFirestore } from '../server/firebaseVerify.js';
+import { BLOG_POSTS_PART_1 } from '../src/data/blogPostsPart1.js';
+import { BLOG_POSTS_PART_2 } from '../src/data/blogPostsPart2.js';
 
 dotenv.config({ quiet: true });
 

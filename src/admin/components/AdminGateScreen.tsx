@@ -14,6 +14,7 @@ interface AdminGateScreenProps {
   authConfigured: boolean;
   firebaseAuthConfigured: boolean;
   passwordAuthConfigured: boolean;
+  sessionSecretConfigured?: boolean;
   onAuthenticated: (session: SessionState) => void;
 }
 
@@ -24,6 +25,7 @@ export function AdminGateScreen({
   authConfigured,
   firebaseAuthConfigured,
   passwordAuthConfigured,
+  sessionSecretConfigured = true,
   onAuthenticated,
 }: AdminGateScreenProps) {
   const [revealed, setRevealed] = useState(false);
@@ -186,12 +188,24 @@ export function AdminGateScreen({
                   role="alert"
                   className="rounded-xl bg-[#FDF2EA] border border-[#D96B27]/25 px-4 py-3.5 text-sm text-[#8F4314]"
                 >
-                  <p className="font-semibold">Server authentication not configured</p>
+                  <p className="font-semibold">
+                    {!sessionSecretConfigured
+                      ? 'Missing SESSION_SECRET in server environment'
+                      : 'Server authentication not configured'}
+                  </p>
                   <p className="mt-1 text-xs leading-relaxed">
-                    Configure Firebase (<code className="font-mono">firebase-applet-config.json</code>) or{' '}
-                    <code className="font-mono">ADMIN_USERNAME</code> +{' '}
-                    <code className="font-mono">ADMIN_PASSWORD_HASH</code>, along with{' '}
-                    <code className="font-mono">SESSION_SECRET</code> before signing in.
+                    {!sessionSecretConfigured ? (
+                      <>
+                        Set <code className="font-mono">SESSION_SECRET</code> (32+ random characters) in your Vercel or server environment variables and redeploy before signing in.
+                      </>
+                    ) : (
+                      <>
+                        Configure Firebase (<code className="font-mono">firebase-applet-config.json</code>) or{' '}
+                        <code className="font-mono">ADMIN_USERNAME</code> +{' '}
+                        <code className="font-mono">ADMIN_PASSWORD_HASH</code>, along with{' '}
+                        <code className="font-mono">SESSION_SECRET</code> before signing in.
+                      </>
+                    )}
                   </p>
                 </div>
               ) : (

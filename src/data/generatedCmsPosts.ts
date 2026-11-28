@@ -1,4 +1,4 @@
-import type { BlogPost } from './blogPostsPart1.ts';
+import type { BlogPost } from './blogPostsPart1.js';
 
 // Auto-generated at build time by scripts/sync-cms-posts.ts when CMS database is configured.
 // Contains only published posts synced from PostgreSQL. Never auto-publishes drafts.

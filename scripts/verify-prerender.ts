@@ -2,7 +2,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { CANONICAL_ORIGIN, toCanonicalUrl } from '../src/config/site';
-import { BLOG_POSTS } from '../src/data/blogPosts';
+import { BLOG_POSTS_PART_1 } from '../src/data/blogPostsPart1';
+import { BLOG_POSTS_PART_2 } from '../src/data/blogPostsPart2';
+import { GENERATED_CMS_POSTS } from '../src/data/generatedCmsPosts';
 
 interface RouteCheckSpec {
   route: string;
@@ -10,6 +12,9 @@ interface RouteCheckSpec {
   minWords: number;
   requireJsonLd: boolean;
 }
+
+const STATIC_BASELINE_POSTS = [...BLOG_POSTS_PART_1, ...BLOG_POSTS_PART_2];
+const STATIC_SLUGS = new Set(STATIC_BASELINE_POSTS.map((p) => p.slug));
 
 const ROUTES_TO_VERIFY: RouteCheckSpec[] = [
   { route: '/', file: 'index.html', minWords: 300, requireJsonLd: true },
@@ -20,10 +25,16 @@ const ROUTES_TO_VERIFY: RouteCheckSpec[] = [
   { route: '/pdf-to-jpg', file: 'pdf-to-jpg/index.html', minWords: 800, requireJsonLd: true },
   { route: '/text-to-pdf', file: 'text-to-pdf/index.html', minWords: 800, requireJsonLd: true },
   { route: '/blog', file: 'blog/index.html', minWords: 200, requireJsonLd: true },
-  ...BLOG_POSTS.map((post) => ({
+  ...STATIC_BASELINE_POSTS.map((post) => ({
     route: `/blog/${post.slug}`,
     file: `blog/${post.slug}/index.html`,
     minWords: 900,
+    requireJsonLd: true,
+  })),
+  ...GENERATED_CMS_POSTS.filter((post) => !STATIC_SLUGS.has(post.slug)).map((post) => ({
+    route: `/blog/${post.slug}`,
+    file: `blog/${post.slug}/index.html`,
+    minWords: 350,
     requireJsonLd: true,
   })),
   { route: '/about', file: 'about/index.html', minWords: 350, requireJsonLd: true },

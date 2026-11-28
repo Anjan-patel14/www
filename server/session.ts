@@ -2,13 +2,13 @@ import {
   getSessionSecret,
   getUpstashRedisConfig,
   isProductionRuntime,
-} from './env';
+} from './env.js';
 import {
   randomTokenHex,
   safeEqualStrings,
   signHmacPayload,
   verifyHmacPayload,
-} from './crypto';
+} from './crypto.js';
 
 export const SESSION_COOKIE_NAME = 'ajn_admin_sid';
 export const PRE_CSRF_COOKIE_NAME = 'ajn_admin_csrf';
@@ -37,6 +37,15 @@ interface StoredMemorySession {
 }
 
 const memorySessions = new Map<string, StoredMemorySession>();
+const revokedSessionIds = new Map<string, number>();
+
+function pruneRevokedSessions(nowSec: number): void {
+  for (const [sid, exp] of revokedSessionIds.entries()) {
+    if (exp <= nowSec) {
+      revokedSessionIds.delete(sid);
+    }
+  }
+}
 
 type HeaderMap = Record<string, string | string[] | undefined>;
 
@@ -332,7 +341,13 @@ export async function verifyAdminSession(cookieHeader: string | undefined): Prom
   if (!raw) return null;
 
   const payload = verifyHmacPayload<AdminSession>(raw, secret);
-  if (!payload || !payload.sid || !payload.username || !payload.csrfToken) {
+  if (
+    !payload ||
+    !payload.sid ||
+    !payload.username ||
+    !payload.csrfToken ||
+    (payload.authMethod !== 'password' && payload.authMethod !== 'firebase')
+  ) {
     return null;
   }
 
@@ -361,15 +376,21 @@ export async function verifyAdminSession(cookieHeader: string | undefined): Prom
     }
   }
 
-  const mem = memorySessions.get(payload.sid);
-  if (!mem || mem.revoked || mem.expiresAt <= Date.now()) {
+  pruneRevokedSessions(nowSec);
+  if (revokedSessionIds.has(payload.sid)) {
     return null;
   }
-  if (
-    !safeEqualStrings(mem.username, payload.username) ||
-    !safeEqualStrings(mem.csrfToken, payload.csrfToken)
-  ) {
-    return null;
+
+  const mem = memorySessions.get(payload.sid);
+  if (mem) {
+    if (
+      mem.revoked ||
+      mem.expiresAt <= Date.now() ||
+      !safeEqualStrings(mem.username, payload.username) ||
+      !safeEqualStrings(mem.csrfToken, payload.csrfToken)
+    ) {
+      return null;
+    }
   }
   return payload;
 }
@@ -379,6 +400,10 @@ export async function revokeAdminSession(session: AdminSession): Promise<void> {
     await upstashCommand(['DEL', `ajn:sess:${session.sid}`]);
     return;
   }
+  const nowSec = Math.floor(Date.now() / 1000);
+  pruneRevokedSessions(nowSec);
+  revokedSessionIds.set(session.sid, session.exp);
+
   const mem = memorySessions.get(session.sid);
   if (mem) {
     mem.revoked = true;

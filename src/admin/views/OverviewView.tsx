@@ -128,40 +128,61 @@ export function OverviewView({
     let recentPublished = serverData.recentPublished;
 
     if (fsPosts) {
+      const baselineSlugs = new Set(serverData.staticBaselineSlugs || []);
+      const fsSlugs = new Set(fsPosts.map((p) => p.slug));
       const publishedFs = fsPosts.filter((p) => p.status === 'published');
       const draftFs = fsPosts.filter((p) => p.status === 'draft');
+
+      const publishedSlugSet = new Set<string>([
+        ...[...baselineSlugs].filter((slug) => !fsSlugs.has(slug)),
+        ...publishedFs.map((p) => p.slug),
+      ]);
+      blogPostsPublished = publishedSlugSet.size;
       draftPosts = draftFs.length;
-      if (publishedFs.length > 0) {
-        blogPostsPublished = Math.max(blogPostsPublished, publishedFs.length);
-        const bySlug = new Map(recentPublished.map((p) => [p.slug, p]));
-        for (const p of publishedFs) {
-          bySlug.set(p.slug, {
-            id: p.id,
-            title: p.title,
-            slug: p.slug,
-            category: p.category,
-            publishedAt: p.published_at,
-            modifiedAt: p.modified_at,
-            wordCount: p.wordCount,
-          });
-        }
-        recentPublished = [...bySlug.values()]
-          .sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''))
-          .slice(0, 5);
+
+      const bySlug = new Map(
+        serverData.recentPublished
+          .filter((p) => baselineSlugs.has(p.slug) && !fsSlugs.has(p.slug))
+          .map((p) => [p.slug, p])
+      );
+      for (const p of publishedFs) {
+        bySlug.set(p.slug, {
+          id: p.id,
+          title: p.title,
+          slug: p.slug,
+          category: p.category,
+          publishedAt: p.published_at,
+          modifiedAt: p.modified_at,
+          wordCount: p.wordCount,
+        });
       }
+      recentPublished = [...bySlug.values()]
+        .sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''))
+        .slice(0, 5);
     }
 
-    const recentActivity =
-      fsActivity && fsActivity.length > 0
-        ? fsActivity.map((item, idx) => ({
-            id: idx + 1,
-            action: item.action,
-            entity_type: item.entityType,
-            entity_ref: item.entityRef,
-            summary: item.summary,
-            created_at: item.createdAt,
-          }))
-        : serverData.recentActivity;
+    const mergedActivity: OverviewResponse['recentActivity'] = [];
+    const seenActivity = new Set<string>();
+    const combinedRaw = [
+      ...(fsActivity || []).map((item, idx) => ({
+        id: -(idx + 1),
+        action: item.action,
+        entity_type: item.entityType,
+        entity_ref: item.entityRef,
+        summary: item.summary,
+        created_at: item.createdAt,
+      })),
+      ...serverData.recentActivity,
+    ].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+
+    for (const item of combinedRaw) {
+      const dedupeKey = `${item.action}|${item.summary}|${(item.created_at || '').slice(0, 16)}`;
+      if (!seenActivity.has(dedupeKey)) {
+        seenActivity.add(dedupeKey);
+        mergedActivity.push(item);
+      }
+      if (mergedActivity.length >= 10) break;
+    }
 
     const fsDaily = fsAnalytics?.dailyStats || [];
     const fsTools = fsAnalytics?.toolStats || [];
@@ -175,8 +196,17 @@ export function OverviewView({
     const topPages = mergeViewsByPage(serverData.topPages, fsDaily).slice(0, 8);
 
     const today = new Date().toISOString().slice(0, 10);
+    const last7 = new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10);
+    const last30 = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10);
+
     const fsViewsTotal = fsDaily.reduce((s, r) => s + r.views, 0);
     const fsViewsToday = fsDaily.filter((r) => r.date === today).reduce((s, r) => s + r.views, 0);
+    const fsViewsLast7 = fsDaily
+      .filter((r) => r.date >= last7 && r.date <= today)
+      .reduce((s, r) => s + r.views, 0);
+    const fsViewsLast30 = fsDaily
+      .filter((r) => r.date >= last30 && r.date <= today)
+      .reduce((s, r) => s + r.views, 0);
     const fsRunsTotal = fsTools.reduce((s, r) => s + r.runs, 0);
     const fsRunsToday = fsTools.filter((r) => r.date === today).reduce((s, r) => s + r.runs, 0);
 
@@ -188,6 +218,8 @@ export function OverviewView({
         ...serverData.metrics,
         totalPageViews: serverData.metrics.totalPageViews + fsViewsTotal,
         pageViewsToday: serverData.metrics.pageViewsToday + fsViewsToday,
+        pageViewsLast7Days: serverData.metrics.pageViewsLast7Days + fsViewsLast7,
+        pageViewsLast30Days: serverData.metrics.pageViewsLast30Days + fsViewsLast30,
         totalPdfToolRuns: serverData.metrics.totalPdfToolRuns + fsRunsTotal,
         toolRunsToday: serverData.metrics.toolRunsToday + fsRunsToday,
         blogPostsPublished,
@@ -197,7 +229,7 @@ export function OverviewView({
       toolUsage,
       topPages,
       recentPublished,
-      recentActivity,
+      recentActivity: mergedActivity,
     };
   }, [serverData, fsPosts, fsActivity, fsAnalytics, firebaseUser, rangeFilter.from, rangeFilter.to]);
 

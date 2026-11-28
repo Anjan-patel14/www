@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { UnifiedRequest, UnifiedResponse } from './handlers';
+import type { UnifiedRequest, UnifiedResponse } from './handlers.js';
 
 export interface VercelLikeRequest extends IncomingMessage {
   query?: Record<string, string | string[] | undefined>;

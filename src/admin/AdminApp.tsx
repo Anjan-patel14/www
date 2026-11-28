@@ -121,8 +121,13 @@ export function AdminApp() {
 
   const handleConnectFirebase = async () => {
     const { idToken } = await signInWithGoogleForAdmin();
-    await loginAdminWithFirebase(idToken);
-    await refreshSession();
+    try {
+      await loginAdminWithFirebase(idToken);
+      await refreshSession();
+    } catch (err) {
+      await signOutFirebaseAdmin().catch(() => undefined);
+      throw err;
+    }
   };
 
   if (bootLoading) {
@@ -140,6 +145,7 @@ export function AdminApp() {
           authConfigured={Boolean(session?.authConfigured)}
           firebaseAuthConfigured={Boolean(session?.firebaseAuthConfigured)}
           passwordAuthConfigured={Boolean(session?.passwordAuthConfigured)}
+          sessionSecretConfigured={session?.sessionSecretConfigured ?? true}
           onAuthenticated={(authenticatedSession) => {
             setSession(authenticatedSession);
             setActiveSection('overview');

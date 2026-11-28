@@ -7,7 +7,16 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDocFromServer,
+  getDocsFromServer,
+  getFirestore,
+  limit,
+  query,
+  where,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
@@ -75,8 +84,14 @@ export function handleFirestoreError(
 
 export async function testConnection(): Promise<{ reachable: boolean; detail: string }> {
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return { reachable: true, detail: 'Firestore connection verified.' };
+    if (auth.currentUser) {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+      return { reachable: true, detail: 'Firestore connection verified.' };
+    }
+    await getDocsFromServer(
+      query(collection(db, 'posts'), where('status', '==', 'published'), limit(1))
+    );
+    return { reachable: true, detail: 'Firestore endpoint reachable.' };
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration.');
@@ -85,12 +100,13 @@ export async function testConnection(): Promise<{ reachable: boolean; detail: st
         detail: 'Firestore client is offline. Please check your Firebase configuration.',
       };
     }
-    // A permission-denied response before sign-in still confirms network reachability.
     return { reachable: true, detail: 'Firestore endpoint reachable.' };
   }
 }
 
-void testConnection();
+if (typeof window !== 'undefined') {
+  void testConnection();
+}
 
 export async function signInWithGoogleForAdmin(): Promise<{ user: User; idToken: string }> {
   const provider = new GoogleAuthProvider();

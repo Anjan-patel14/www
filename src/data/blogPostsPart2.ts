@@ -1,4 +1,4 @@
-import type { BlogPost } from './blogPostsPart1';
+import type { BlogPost } from './blogPostsPart1.js';
 
 export const BLOG_POSTS_PART_2: BlogPost[] = [
   {
