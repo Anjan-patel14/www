@@ -200,7 +200,7 @@ export async function handleTrack(req: UnifiedRequest): Promise<UnifiedResponse>
 
   const parsedBody = parseJsonBody(req.body);
   const validation = validateTrackPayload(parsedBody);
-  if (!validation.ok) {
+  if ('error' in validation) {
     return jsonResponse(400, { error: validation.error });
   }
 
@@ -376,7 +376,7 @@ export async function handleAdminFirebaseLogin(req: UnifiedRequest): Promise<Uni
   }
 
   const verified = await verifyFirebaseAdminIdToken(idToken);
-  if (!verified.ok) {
+  if ('error' in verified) {
     await recordFailedLoginAttempt(clientId);
     return jsonResponse(401, { error: verified.error });
   }
