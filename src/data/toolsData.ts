@@ -325,7 +325,7 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
       {
         question: 'How do Auto mode and Manual Target Size work?',
         answer:
-          'Auto mode offers three curated presets including Best Quality (1.5x scale, 88% JPEG) for maximum text clarity. Manual mode lets you enter an exact target in KB or MB, running a page calibration pass to fit under your limit with the highest possible visual fidelity.',
+          'Auto mode provides three presets: Best Quality (1.5x scale, 88% JPEG) for crisp text and official paperwork, Balanced (1.0x scale, 72% JPEG) for everyday sharing, and Maximum (0.7x scale, 50% JPEG) for tight upload caps. Manual mode lets you enter an exact target in KB or MB and calibrates page rendering to fit beneath that limit with the highest practical clarity.',
       },
       {
         question: 'Are my files sent to an external server during compression?',

@@ -68,7 +68,7 @@ export const TOOLS_LIST: ToolSummary[] = [
     name: 'PDF to JPG',
     shortName: 'PDF to JPG',
     path: '/pdf-to-jpg',
-    description: 'Render every PDF page as a 2x scale JPG image.',
+    description: 'Render every PDF page as a crisp 2x or 3x scale JPG image.',
     actionLabel: 'Convert to JPG',
   },
   {

@@ -145,8 +145,9 @@ export default function AboutPage() {
               Compress PDF can take extra seconds or approach browser memory ceilings—splitting very
               long documents into smaller sections first helps avoid slowdowns. Additionally,
               client-side compression rasterizes pages as JPEG images to achieve file size
-              reductions, meaning text in compressed PDFs becomes non-selectable, and
-              password-protected PDFs must be unlocked by you before editing.
+              reductions (using Best Quality at 1.5x / 88%, Balanced at 1.0x / 72%, Maximum at
+              0.7x / 50%, or a Manual KB/MB target), meaning text in compressed PDFs becomes
+              non-selectable, and password-protected PDFs must be unlocked by you before editing.
             </p>
           </section>
 

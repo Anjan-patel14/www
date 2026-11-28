@@ -58,10 +58,10 @@ export default function EditorialPolicyPage() {
           <p>
             At {SITE_CONFIG.name} ({SITE_CONFIG.domain}), every tool page and blog tutorial is
             written to help readers solve practical document tasks—merging packets, extracting page
-            ranges, shrinking file sizes for email or online portals, and converting between PDFs
-            and images. This Editorial Policy explains how content on {SITE_CONFIG.name} is written,
-            checked against our actual codebase, updated when errors are reported, and kept
-            independent from advertising.
+            ranges, shrinking file sizes for email or online portals, converting between PDFs and
+            images, and turning plain text into clean PDFs. This Editorial Policy explains how
+            content on {SITE_CONFIG.name} is written, checked against our actual codebase, updated
+            when errors are reported, and kept independent from advertising.
           </p>
 
           <section id="how-guides-are-written" className="scroll-mt-24">

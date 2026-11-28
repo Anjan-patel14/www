@@ -32,7 +32,7 @@ const AUTO_PRESETS: {
     title: 'Best Quality',
     subtitle: 'Sharpest detail',
     detail: 'Pristine clarity for text, contracts, stamps, and signatures (1.5x scale · 88% quality)',
-    badge: 'Recommended',
+    badge: 'Default',
   },
   {
     id: 'recommended',

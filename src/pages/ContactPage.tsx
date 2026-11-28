@@ -89,6 +89,15 @@ export default function ContactPage() {
     link.click();
   };
 
+  const contactSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'ContactPage',
+    name: `Contact ${SITE_CONFIG.name}`,
+    url: `${SITE_CONFIG.url}/contact`,
+    description:
+      'Contact AJN PDF for support, bug reports, editorial corrections, or privacy questions.',
+  };
+
   return (
     <>
       <SeoHead
@@ -96,6 +105,7 @@ export default function ContactPage() {
         description="Contact AJN PDF for support, bug reports, editorial corrections, or privacy questions."
         path="/contact"
         breadcrumbs={breadcrumbs}
+        jsonLd={contactSchema}
       />
 
       <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-12">

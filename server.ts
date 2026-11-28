@@ -41,8 +41,14 @@ app.use(
 app.use(
   express.static(DIST_DIR, {
     maxAge: 0,
+    redirect: false,
     setHeaders(res, filePath) {
-      if (filePath.endsWith('.html') || filePath.endsWith('.json')) {
+      if (
+        filePath.endsWith('.html') ||
+        filePath.endsWith('.json') ||
+        filePath.endsWith('.xml') ||
+        filePath.endsWith('.txt')
+      ) {
         res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       }
     },

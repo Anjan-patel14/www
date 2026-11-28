@@ -73,8 +73,8 @@ export default function PrivacyPolicyPage() {
             </h2>
             <p className="mb-3">
               Every PDF and image tool on {SITE_CONFIG.name}—including Merge PDF, Split PDF,
-              Compress PDF, JPG to PDF, and PDF to JPG—runs completely locally inside your web
-              browser on your own computer, tablet, or phone.
+              Compress PDF, JPG to PDF, PDF to JPG, and Text to PDF—runs completely locally inside
+              your web browser on your own computer, tablet, or phone.
             </p>
             <p>
               <strong>Your PDF and image files are never uploaded, transmitted, or stored</strong>{' '}

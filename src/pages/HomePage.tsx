@@ -134,7 +134,7 @@ export default function HomePage() {
         jsonLd={[websiteSchema, orgSchema, homeFaqSchema]}
       />
 
-      {/* Hero + 5 Tool Cards Grid */}
+      {/* Hero + 6 Tool Cards Grid */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-8">
         <div className="max-w-2xl mb-8 sm:mb-10">
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-gray-900 [text-wrap:balance]">
@@ -285,7 +285,9 @@ export default function HomePage() {
                     {post.category}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span>{post.publishedAt}</span>
+                  <span>By {post.author}</span>
+                  <span aria-hidden="true">·</span>
+                  <time dateTime={post.publishedIso}>{post.publishedAt}</time>
                   <span aria-hidden="true">·</span>
                   <span>{post.readTime}</span>
                 </div>
