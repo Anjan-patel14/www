@@ -12,6 +12,7 @@ import {
   type TextToPdfOptions,
   type TextToPdfResult,
 } from '../utils/pdfEngine';
+import { trackToolRun } from '../utils/analytics';
 
 type Stage = 'idle' | 'processing' | 'done';
 
@@ -152,6 +153,7 @@ export default function TextToPdfPage() {
         size: blob.size,
       });
       setStage('done');
+      trackToolRun('text-to-pdf', 1, res.pageCount);
     } catch (err: any) {
       if (isAbortError(err)) return;
       setError({

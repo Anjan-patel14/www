@@ -16,6 +16,7 @@ import {
   type InspectedPdf,
   type RenderedJpgPage,
 } from '../utils/pdfEngine';
+import { trackToolRun } from '../utils/analytics';
 
 type Stage = 'idle' | 'processing' | 'done';
 
@@ -87,7 +88,7 @@ export default function PdfToJpgPage() {
     setError(null);
     setStage('processing');
     setProgress(5);
-    setProgressLabel('Rendering pages at 2x resolution...');
+    setProgressLabel(`Rendering pages at ${quality === 'high' ? '3x' : '2x'} resolution...`);
 
     try {
       const rendered = await pdfToJpgPages(
@@ -101,6 +102,7 @@ export default function PdfToJpgPage() {
       );
       setPages(rendered);
       setStage('done');
+      trackToolRun('pdf-to-jpg', 1, rendered.length);
     } catch (err: any) {
       if (isAbortError(err)) return;
       setError({
@@ -146,14 +148,14 @@ export default function PdfToJpgPage() {
 
   const handleShare = async () => {
     if (pages.length === 1) {
-      await shareFileOrLink(pages[0].blob, pages[0].filename);
-    } else {
-      try {
-        const zipBlob = await createJpgsZip(pages);
-        await shareFileOrLink(zipBlob, 'pdf-images.zip');
-      } catch (err) {
-        console.error(err);
-      }
+      return shareFileOrLink(pages[0].blob, pages[0].filename);
+    }
+    try {
+      const zipBlob = await createJpgsZip(pages);
+      return shareFileOrLink(zipBlob, 'pdf-images.zip');
+    } catch {
+      setError('Failed to prepare ZIP for sharing. Please download individual pages or the ZIP archive.');
+      return { success: false, method: 'fallback' as const };
     }
   };
 
@@ -175,7 +177,7 @@ export default function PdfToJpgPage() {
       {stage === 'done' && pages.length > 0 && (
         <ResultSuccessCard
           title="Your JPG images are ready!"
-          subtitle={`${pages.length} page${pages.length === 1 ? '' : 's'} rendered at 2x scale`}
+          subtitle={`${pages.length} page${pages.length === 1 ? '' : 's'} rendered at ${quality === 'high' ? '3x' : '2x'} scale`}
           details={`Total size: ${formatBytes(totalImageBytes)}`}
           downloadLabel={
             zipping

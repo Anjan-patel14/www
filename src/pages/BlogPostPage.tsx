@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { BLOG_POSTS } from '../data/blogPosts';
-import { SITE_CONFIG } from '../config/site';
+import { SITE_CONFIG, toCanonicalUrl } from '../config/site';
 import { SeoHead } from '../components/SeoHead';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { AdSlot } from '../components/AdSlot';
@@ -43,25 +43,32 @@ export default function BlogPostPage() {
     { name: post.title, path },
   ];
 
+  const articleUrl = toCanonicalUrl(path);
+
   const articleSchema = {
     '@context': 'https://schema.org',
     '@type': 'Article',
     headline: post.title,
     description: post.seoDescription,
+    image: toCanonicalUrl('/og-image.png'),
+    url: articleUrl,
     articleSection: post.category,
     datePublished: post.publishedIso,
     dateModified: post.modifiedIso,
     author: {
       '@type': 'Person',
       name: post.author,
-      url: `${SITE_CONFIG.url}/about`,
+      url: toCanonicalUrl('/about'),
     },
     publisher: {
       '@type': 'Organization',
       name: SITE_CONFIG.name,
-      url: SITE_CONFIG.url,
+      url: toCanonicalUrl('/'),
     },
-    mainEntityOfPage: `${SITE_CONFIG.url}${path}`,
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': articleUrl,
+    },
   };
 
   const relatedPosts = post.relatedSlugs

@@ -5,7 +5,24 @@ import {
   type BlogPost,
 } from './blogPostsPart1.ts';
 import { BLOG_POSTS_PART_2 } from './blogPostsPart2.ts';
+import { GENERATED_CMS_POSTS } from './generatedCmsPosts.ts';
 
 export { BLOG_CATEGORIES, type BlogCategory, type BlogPost };
 
-export const BLOG_POSTS: BlogPost[] = [...BLOG_POSTS_PART_1, ...BLOG_POSTS_PART_2];
+function mergeBlogPosts(): BlogPost[] {
+  const staticPosts: BlogPost[] = [...BLOG_POSTS_PART_1, ...BLOG_POSTS_PART_2];
+  if (GENERATED_CMS_POSTS.length === 0) {
+    return staticPosts;
+  }
+
+  const bySlug = new Map<string, BlogPost>();
+  for (const post of staticPosts) {
+    bySlug.set(post.slug, post);
+  }
+  for (const cmsPost of GENERATED_CMS_POSTS) {
+    bySlug.set(cmsPost.slug, cmsPost);
+  }
+  return Array.from(bySlug.values());
+}
+
+export const BLOG_POSTS: BlogPost[] = mergeBlogPosts();

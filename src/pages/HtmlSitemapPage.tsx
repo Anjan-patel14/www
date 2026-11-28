@@ -14,7 +14,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { SITE_CONFIG, TOOLS_LIST } from '../config/site';
+import { SITE_CONFIG, TOOLS_LIST, toCanonicalUrl } from '../config/site';
 import { BLOG_POSTS } from '../data/blogPosts';
 import { SeoHead } from '../components/SeoHead';
 import { Breadcrumbs } from '../components/Breadcrumbs';
@@ -181,7 +181,7 @@ const ALL_SITEMAP_ENTRIES: SitemapEntry[] = [
 
 function buildXmlSitemapString(): string {
   const urlBlocks = ALL_SITEMAP_ENTRIES.map((entry) => {
-    const loc = `${SITE_CONFIG.url}${entry.path === '/' ? '/' : entry.path}`;
+    const loc = toCanonicalUrl(entry.path);
     return [
       '  <url>',
       `    <loc>${loc}</loc>`,
@@ -247,7 +247,7 @@ export default function HtmlSitemapPage() {
     if (typeof navigator === 'undefined' || !navigator.clipboard) {
       return;
     }
-    const fullUrl = `${SITE_CONFIG.url}${path === '/' ? '/' : path}`;
+    const fullUrl = toCanonicalUrl(path);
     try {
       await navigator.clipboard.writeText(fullUrl);
       setCopiedPath(path);
@@ -302,6 +302,14 @@ export default function HtmlSitemapPage() {
         description="Browse the complete directory of all 27 public PDF tools, blog guides, company information, and legal policies on AJN PDF."
         path="/sitemap"
         breadcrumbs={breadcrumbs}
+        jsonLd={{
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: `${SITE_CONFIG.name} Sitemap`,
+          url: toCanonicalUrl('/sitemap'),
+          description:
+            'Complete directory of all public PDF tools, guides, company pages, and legal policies on AJN PDF.',
+        }}
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-14">

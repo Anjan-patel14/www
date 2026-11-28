@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { BLOG_CATEGORIES, BLOG_POSTS, type BlogCategory } from '../data/blogPosts';
-import { SITE_CONFIG } from '../config/site';
+import { SITE_CONFIG, toCanonicalUrl } from '../config/site';
 import { SeoHead } from '../components/SeoHead';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { AdSlot } from '../components/AdSlot';
@@ -28,7 +28,7 @@ export default function BlogListPage() {
     '@context': 'https://schema.org',
     '@type': 'Blog',
     name: `${SITE_CONFIG.name} Blog`,
-    url: `${SITE_CONFIG.url}/blog`,
+    url: toCanonicalUrl('/blog'),
     description:
       'Practical guides on merging, splitting, compressing, and converting PDFs privately in your browser.',
   };

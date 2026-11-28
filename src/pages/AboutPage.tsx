@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { SITE_CONFIG, TOOLS_LIST } from '../config/site';
+import { SITE_CONFIG, TOOLS_LIST, toCanonicalUrl } from '../config/site';
 import { SeoHead } from '../components/SeoHead';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { TrustStrip } from '../components/TrustStrip';
@@ -14,17 +14,17 @@ export default function AboutPage() {
     '@context': 'https://schema.org',
     '@type': 'AboutPage',
     name: `About ${SITE_CONFIG.name}`,
-    url: `${SITE_CONFIG.url}/about`,
+    url: toCanonicalUrl('/about'),
     description:
       'Learn about AJN PDF’s mission, who builds and maintains the six client-side PDF tools, browser processing, and technical limits.',
     mainEntity: {
       '@type': 'Person',
       name: SITE_CONFIG.ownerName,
-      url: `${SITE_CONFIG.url}/about`,
+      url: toCanonicalUrl('/about'),
       worksFor: {
         '@type': 'Organization',
         name: SITE_CONFIG.name,
-        url: SITE_CONFIG.url,
+        url: toCanonicalUrl('/'),
       },
     },
   };

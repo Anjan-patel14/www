@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Lock, AlertTriangle, X, ArrowRight, Check } from 'lucide-react';
-import { SITE_CONFIG, TOOLS_LIST } from '../config/site';
+import { SITE_CONFIG, TOOLS_LIST, toCanonicalUrl } from '../config/site';
 import type { ToolContentData } from '../data/toolsData';
 import { SeoHead } from './SeoHead';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -27,7 +27,7 @@ export function ToolShell({ tool, path, error, onClearError, children }: ToolShe
     name: `${SITE_CONFIG.name} – ${tool.h1}`,
     applicationCategory: 'UtilitiesApplication',
     operatingSystem: 'All',
-    url: `${SITE_CONFIG.url}${path}`,
+    url: toCanonicalUrl(path),
     description: tool.seoDescription,
     offers: {
       '@type': 'Offer',

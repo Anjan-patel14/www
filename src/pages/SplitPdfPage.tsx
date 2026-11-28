@@ -16,6 +16,7 @@ import {
   type InspectedPdf,
   type PageThumbnail,
 } from '../utils/pdfEngine';
+import { trackToolRun } from '../utils/analytics';
 
 type Stage = 'idle' | 'processing' | 'done';
 type SplitMode = 'ranges' | 'every-page' | 'every-n';
@@ -200,6 +201,7 @@ export default function SplitPdfPage() {
       );
       setResult(splitResult);
       setStage('done');
+      trackToolRun('split-pdf', 1, pdf.pageCount);
     } catch (err: any) {
       if (isAbortError(err)) return;
       setError({

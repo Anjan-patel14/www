@@ -14,6 +14,7 @@ import {
   mergePdfFiles,
   type InspectedPdf,
 } from '../utils/pdfEngine';
+import { trackToolRun } from '../utils/analytics';
 
 type Stage = 'idle' | 'processing' | 'done';
 
@@ -125,6 +126,7 @@ export default function MergePdfPage() {
         size: blob.size,
       });
       setStage('done');
+      trackToolRun('merge-pdf', files.length, merged.totalPages);
     } catch (err: any) {
       if (isAbortError(err)) return;
       setError({

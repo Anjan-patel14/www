@@ -6,6 +6,7 @@ import { NAV_LINKS, SITE_CONFIG, TOOLS_LIST } from '../config/site';
 import { CookieBanner } from './CookieBanner';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ToolIcon } from './ToolIcon';
+import { trackPageView } from '../utils/analytics';
 
 type SocialKey = keyof typeof SITE_CONFIG.socialLinks;
 
@@ -66,6 +67,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     setToolsDropdownOpen(false);
     if (typeof window !== 'undefined') {
       window.scrollTo(0, 0);
+      trackPageView(location.pathname);
     }
   }, [location.pathname]);
 

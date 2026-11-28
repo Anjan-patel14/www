@@ -1,5 +1,5 @@
 import { Helmet } from 'react-helmet-async';
-import { SITE_CONFIG } from '../config/site';
+import { SITE_CONFIG, toCanonicalUrl } from '../config/site';
 
 export interface BreadcrumbItem {
   name: string;
@@ -25,8 +25,8 @@ export function SeoHead({
   breadcrumbs,
   jsonLd,
 }: SeoHeadProps) {
-  const canonicalUrl = `${SITE_CONFIG.url}${path === '/' ? '/' : path}`;
-  const ogImageUrl = `${SITE_CONFIG.url}/og-image.png`;
+  const canonicalUrl = toCanonicalUrl(path);
+  const ogImageUrl = toCanonicalUrl('/og-image.png');
   const publisherId = SITE_CONFIG.adsensePublisherId.trim();
 
   const breadcrumbSchema =
@@ -38,7 +38,7 @@ export function SeoHead({
             '@type': 'ListItem',
             position: idx + 1,
             name: item.name,
-            item: `${SITE_CONFIG.url}${item.path}`,
+            item: toCanonicalUrl(item.path),
           })),
         }
       : null;

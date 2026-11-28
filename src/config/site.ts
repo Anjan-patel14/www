@@ -1,8 +1,10 @@
+export const CANONICAL_ORIGIN = 'https://www.ajnpdf.com' as const;
+
 export const SITE_CONFIG = {
   name: 'AJN PDF',
   tagline: 'Free Online PDF Tools',
   domain: 'www.ajnpdf.com',
-  url: 'https://www.ajnpdf.com',
+  url: CANONICAL_ORIGIN,
   email: 'ajnpdf1@gmail.com',
   ownerName: 'Anjan Kumar',
   ownerLocation: 'India',
@@ -20,6 +22,17 @@ export const SITE_CONFIG = {
   maxFileSizeBytes: 100 * 1024 * 1024, // 100 MB
   maxFileSizeLabel: '100 MB',
 } as const;
+
+export function toCanonicalUrl(path = '/'): string {
+  const trimmed = path.trim();
+  if (!trimmed || trimmed === '/') {
+    return `${CANONICAL_ORIGIN}/`;
+  }
+  const withoutOrigin = trimmed.replace(/^https?:\/\/(www\.)?ajnpdf\.com/i, '');
+  const withoutQueryOrHash = withoutOrigin.split(/[?#]/)[0];
+  const normalizedPath = `/${withoutQueryOrHash.replace(/^\/+/, '').replace(/\/+$/, '')}`;
+  return normalizedPath === '/' ? `${CANONICAL_ORIGIN}/` : `${CANONICAL_ORIGIN}${normalizedPath}`;
+}
 
 export interface ToolSummary {
   id: 'merge' | 'split' | 'compress' | 'jpg-to-pdf' | 'pdf-to-jpg' | 'text-to-pdf';

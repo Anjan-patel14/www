@@ -9,7 +9,7 @@ import {
   Check,
   ExternalLink,
 } from 'lucide-react';
-import { SITE_CONFIG } from '../config/site';
+import { SITE_CONFIG, toCanonicalUrl } from '../config/site';
 import { SeoHead } from '../components/SeoHead';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 
@@ -93,7 +93,7 @@ export default function ContactPage() {
     '@context': 'https://schema.org',
     '@type': 'ContactPage',
     name: `Contact ${SITE_CONFIG.name}`,
-    url: `${SITE_CONFIG.url}/contact`,
+    url: toCanonicalUrl('/contact'),
     description:
       'Contact AJN PDF for support, bug reports, editorial corrections, or privacy questions.',
   };

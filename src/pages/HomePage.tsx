@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Shield, Zap, Layers } from 'lucide-react';
-import { SITE_CONFIG, TOOLS_LIST } from '../config/site';
+import { SITE_CONFIG, TOOLS_LIST, toCanonicalUrl } from '../config/site';
 import { BLOG_POSTS } from '../data/blogPosts';
 import { SeoHead } from '../components/SeoHead';
 import { TrustStrip } from '../components/TrustStrip';
@@ -97,7 +97,7 @@ export default function HomePage() {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: SITE_CONFIG.name,
-    url: SITE_CONFIG.url,
+    url: toCanonicalUrl('/'),
     description:
       'Free client-side online PDF toolkit to merge, split, compress, and convert PDF files privately in your browser.',
   };
@@ -106,7 +106,7 @@ export default function HomePage() {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: SITE_CONFIG.name,
-    url: SITE_CONFIG.url,
+    url: toCanonicalUrl('/'),
     email: SITE_CONFIG.email,
     ...(activeSocialLinks.length > 0 ? { sameAs: activeSocialLinks } : {}),
   };

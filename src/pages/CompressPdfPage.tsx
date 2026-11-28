@@ -17,6 +17,7 @@ import {
   type CompressResult,
   type InspectedPdf,
 } from '../utils/pdfEngine';
+import { trackToolRun } from '../utils/analytics';
 
 type Stage = 'idle' | 'processing' | 'done';
 
@@ -151,6 +152,7 @@ export default function CompressPdfPage() {
       const blob = new Blob([new Uint8Array(compressed.bytes)], { type: 'application/pdf' });
       setResult({ ...compressed, blob });
       setStage('done');
+      trackToolRun('compress-pdf', 1, pdf.pageCount);
     } catch (err: any) {
       if (isAbortError(err)) return;
       setError({

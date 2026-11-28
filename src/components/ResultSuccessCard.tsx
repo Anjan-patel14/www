@@ -1,8 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Download, RotateCcw, Info, Eye, Share2, Check } from 'lucide-react';
 import { PdfPreviewModal } from './PdfPreviewModal';
 import { shareFileOrLink } from '../utils/pdfEngine';
+
+export type ShareActionResult = {
+  success: boolean;
+  method: 'native' | 'clipboard' | 'fallback';
+};
 
 interface ResultSuccessCardProps {
   title: string;
@@ -16,7 +21,7 @@ interface ResultSuccessCardProps {
   fileBlob?: Blob | null;
   filename?: string;
   onPreview?: () => void;
-  onShare?: () => void;
+  onShare?: () => Promise<ShareActionResult | void> | void;
   showPreview?: boolean;
   showShare?: boolean;
 }
@@ -38,7 +43,27 @@ export function ResultSuccessCard({
   showShare,
 }: ResultSuccessCardProps) {
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; variant: 'success' | 'info' } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = (message: string, variant: 'success' | 'info') => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToast({ message, variant });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3500);
+  };
 
   const isPdf = filename.toLowerCase().endsWith('.pdf');
   const canPreview = showPreview !== undefined ? showPreview : Boolean(fileBlob && isPdf) || Boolean(onPreview);
@@ -53,14 +78,16 @@ export function ResultSuccessCard({
   };
 
   const handleShareClick = async () => {
-    if (onShare) {
-      onShare();
-      return;
-    }
-    const res = await shareFileOrLink(fileBlob || null, filename);
+    const res = onShare
+      ? await onShare()
+      : await shareFileOrLink(fileBlob || null, filename);
+
+    if (!res) return;
+
     if (res.method === 'clipboard') {
-      setToastMessage('Link copied to clipboard!');
-      setTimeout(() => setToastMessage(null), 3000);
+      showToast('Link copied to clipboard! Use Download to save the file directly.', 'success');
+    } else if (res.method === 'fallback') {
+      showToast('Direct sharing is not supported in this browser — use Download to save your file.', 'info');
     }
   };
 
@@ -109,17 +136,27 @@ export function ResultSuccessCard({
         </div>
       )}
 
-      {/* Toast Notification when link copied */}
+      {/* Toast Notification for Share feedback */}
       <AnimatePresence>
-        {toastMessage && (
+        {toast && (
           <motion.div
+            role="status"
+            aria-live="polite"
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="my-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold shadow-sm"
+            className={`my-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-semibold shadow-sm ${
+              toast.variant === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-info-bg border-info-border text-info-text'
+            }`}
           >
-            <Check className="w-3.5 h-3.5 text-emerald-600" />
-            <span>{toastMessage}</span>
+            {toast.variant === 'success' ? (
+              <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
+            ) : (
+              <Info className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>{toast.message}</span>
           </motion.div>
         )}
       </AnimatePresence>

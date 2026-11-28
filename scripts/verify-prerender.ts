@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
+import { CANONICAL_ORIGIN, toCanonicalUrl } from '../src/config/site';
 import { BLOG_POSTS } from '../src/data/blogPosts';
 
 interface RouteCheckSpec {
@@ -86,10 +87,40 @@ async function verifyPrerender() {
       issues.push('missing meta description in <head>');
     }
 
-    const canonical =
-      doc.head.querySelector('link[rel="canonical"]')?.getAttribute('href')?.trim() || '';
-    if (!canonical) {
-      issues.push('missing canonical in <head>');
+    const canonicalEls = doc.head.querySelectorAll('link[rel="canonical"]');
+    const canonical = canonicalEls[0]?.getAttribute('href')?.trim() || '';
+    if (canonicalEls.length !== 1 || !canonical) {
+      issues.push(`expected 1 canonical in <head>, found ${canonicalEls.length}`);
+    } else if (!canonical.startsWith(`${CANONICAL_ORIGIN}/`)) {
+      issues.push(`canonical must start with ${CANONICAL_ORIGIN}/ (got ${canonical})`);
+    } else if (spec.route !== '/404.html') {
+      const expectedCanonical = toCanonicalUrl(spec.route);
+      if (canonical !== expectedCanonical) {
+        issues.push(`canonical mismatch: expected ${expectedCanonical}, got ${canonical}`);
+      }
+    }
+
+    const ogUrlEls = doc.head.querySelectorAll('meta[property="og:url"]');
+    const ogUrl = ogUrlEls[0]?.getAttribute('content')?.trim() || '';
+    if (ogUrlEls.length !== 1 || !ogUrl) {
+      issues.push(`expected 1 og:url in <head>, found ${ogUrlEls.length}`);
+    } else if (ogUrl !== canonical) {
+      issues.push(`og:url (${ogUrl}) does not match canonical (${canonical})`);
+    }
+
+    const ogImage = doc.head.querySelector('meta[property="og:image"]')?.getAttribute('content')?.trim() || '';
+    if (!ogImage.startsWith(`${CANONICAL_ORIGIN}/`)) {
+      issues.push(`og:image must use ${CANONICAL_ORIGIN} (got ${ogImage})`);
+    }
+
+    const twitterImage =
+      doc.head.querySelector('meta[name="twitter:image"]')?.getAttribute('content')?.trim() || '';
+    if (!twitterImage.startsWith(`${CANONICAL_ORIGIN}/`)) {
+      issues.push(`twitter:image must use ${CANONICAL_ORIGIN} (got ${twitterImage})`);
+    }
+
+    if (/https?:\/\/ajnpdf\.com/i.test(html)) {
+      issues.push('non-www ajnpdf.com URL found in prerendered HTML');
     }
 
     const adsenseMeta =
@@ -122,10 +153,15 @@ async function verifyPrerender() {
       issues.push('missing JSON-LD');
     }
     Array.from(ldScripts).forEach((scriptEl: Element, idx: number) => {
+      const rawJson = scriptEl.textContent || '';
       try {
-        JSON.parse(scriptEl.textContent || '');
+        JSON.parse(rawJson);
       } catch {
         issues.push(`invalid JSON-LD #${idx + 1}`);
+        return;
+      }
+      if (/https?:\/\/ajnpdf\.com/i.test(rawJson)) {
+        issues.push(`non-www URL found in JSON-LD #${idx + 1}`);
       }
     });
 

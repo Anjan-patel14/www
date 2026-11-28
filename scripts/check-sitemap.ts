@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { SITE_CONFIG } from '../src/config/site';
+import { CANONICAL_ORIGIN, SITE_CONFIG, toCanonicalUrl } from '../src/config/site';
 import { BLOG_POSTS } from '../src/data/blogPosts';
 
 const EXPECTED_ROUTES = [
@@ -24,15 +24,36 @@ const EXPECTED_ROUTES = [
 ];
 
 async function checkSitemap() {
-  const sitemapPath = path.resolve(process.cwd(), 'public', 'sitemap.xml');
-  const xml = await fs.readFile(sitemapPath, 'utf-8');
+  if (SITE_CONFIG.url !== 'https://www.ajnpdf.com' || CANONICAL_ORIGIN !== 'https://www.ajnpdf.com') {
+    console.error(`Canonical site URL must be https://www.ajnpdf.com, got ${SITE_CONFIG.url}`);
+    process.exit(1);
+  }
+
+  const publicSitemapPath = path.resolve(process.cwd(), 'public', 'sitemap.xml');
+  const distSitemapPath = path.resolve(process.cwd(), 'dist', 'sitemap.xml');
+  const xml = await fs.readFile(publicSitemapPath, 'utf-8');
+  const distXml = await fs.readFile(distSitemapPath, 'utf-8');
+
+  if (xml !== distXml) {
+    console.error('Sitemap mismatch: dist/sitemap.xml does not match public/sitemap.xml');
+    process.exit(1);
+  }
+
+  if (/https?:\/\/ajnpdf\.com/i.test(xml)) {
+    console.error('Sitemap error: non-www ajnpdf.com URL found in sitemap.xml');
+    process.exit(1);
+  }
 
   const locMatches = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
   const lastmodMatches = [...xml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1].trim());
 
-  const expectedUrls = EXPECTED_ROUTES.map(
-    (route) => `${SITE_CONFIG.url}${route === '/' ? '/' : route}`
-  );
+  const nonWwwLocs = locMatches.filter((u) => !u.startsWith('https://www.ajnpdf.com/'));
+  if (nonWwwLocs.length > 0) {
+    console.error('Sitemap error: every <loc> must start with https://www.ajnpdf.com/:', nonWwwLocs);
+    process.exit(1);
+  }
+
+  const expectedUrls = EXPECTED_ROUTES.map((route) => toCanonicalUrl(route));
 
   const missingInSitemap = expectedUrls.filter((u) => !locMatches.includes(u));
   const extraInSitemap = locMatches.filter((u) => !expectedUrls.includes(u));
@@ -77,7 +98,7 @@ async function checkSitemap() {
   }
 
   console.log(
-    `Sitemap check passed: ${locMatches.length} URLs match all prerendered routes (all lastmod=${SITE_CONFIG.lastUpdatedIso}).`
+    `Sitemap check passed: ${locMatches.length} canonical www URLs match all prerendered routes (all lastmod=${SITE_CONFIG.lastUpdatedIso}).`
   );
 }
 
