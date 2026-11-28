@@ -111,6 +111,19 @@ export default function HomePage() {
     ...(activeSocialLinks.length > 0 ? { sameAs: activeSocialLinks } : {}),
   };
 
+  const homeFaqSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: HOME_FAQS.map((faq) => ({
+      '@type': 'Question',
+      name: faq.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: faq.answer,
+      },
+    })),
+  };
+
   return (
     <>
       <SeoHead
@@ -118,7 +131,7 @@ export default function HomePage() {
         description="Merge, split, compress, and convert PDFs free in your browser. Files never leave your device, with no signup required."
         path="/"
         breadcrumbs={[{ name: 'Home', path: '/' }]}
-        jsonLd={[websiteSchema, orgSchema]}
+        jsonLd={[websiteSchema, orgSchema, homeFaqSchema]}
       />
 
       {/* Hero + 5 Tool Cards Grid */}

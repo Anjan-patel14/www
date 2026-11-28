@@ -72,7 +72,7 @@ const COMPANY_LINKS: SitemapEntry[] = [
     description:
       'Practical tutorials on PDF compression, mobile merging, image conversion, and document privacy.',
     category: 'company',
-    badge: '10 Guides',
+    badge: `${BLOG_POSTS.length} Guides`,
     lastmod: SITE_CONFIG.lastUpdatedIso,
     changefreq: 'weekly',
     priority: '0.8',

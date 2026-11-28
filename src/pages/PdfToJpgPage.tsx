@@ -288,12 +288,12 @@ export default function PdfToJpgPage() {
                     {
                       id: 'normal' as const,
                       title: 'Normal quality',
-                      desc: '2x scale · 75% JPEG · Smaller image files for web and chat',
+                      desc: '2x scale · 85% JPEG · Smaller image files for web and chat',
                     },
                     {
                       id: 'high' as const,
                       title: 'High quality',
-                      desc: '2x scale · 92% JPEG · Crisper text and charts for slides and print',
+                      desc: '3x scale · 95% JPEG · Crisper text and charts for slides and print',
                     },
                   ].map((option) => {
                     const selected = quality === option.id;

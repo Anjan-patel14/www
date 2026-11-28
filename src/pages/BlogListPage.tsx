@@ -101,6 +101,8 @@ export default function BlogListPage() {
                     {post.category}
                   </span>
                   <span aria-hidden="true">·</span>
+                  <span>By {post.author}</span>
+                  <span aria-hidden="true">·</span>
                   <time dateTime={post.publishedIso}>{post.publishedAt}</time>
                   <span aria-hidden="true">·</span>
                   <span>{post.readTime}</span>

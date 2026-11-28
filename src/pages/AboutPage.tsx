@@ -16,7 +16,17 @@ export default function AboutPage() {
     name: `About ${SITE_CONFIG.name}`,
     url: `${SITE_CONFIG.url}/about`,
     description:
-      'Learn about AJN PDF’s mission, who builds and maintains the tools, client-side browser processing, and technical limits.',
+      'Learn about AJN PDF’s mission, who builds and maintains the six client-side PDF tools, browser processing, and technical limits.',
+    mainEntity: {
+      '@type': 'Person',
+      name: SITE_CONFIG.ownerName,
+      url: `${SITE_CONFIG.url}/about`,
+      worksFor: {
+        '@type': 'Organization',
+        name: SITE_CONFIG.name,
+        url: SITE_CONFIG.url,
+      },
+    },
   };
 
   return (
@@ -41,23 +51,24 @@ export default function AboutPage() {
             <h2 className="text-xl font-bold text-gray-900 mb-2.5">Purpose and mission</h2>
             <p>
               {SITE_CONFIG.name} exists to make everyday PDF tasks—merging packets, extracting
-              pages, reducing attachment sizes, and converting between images and documents—simple
-              and private. Many online PDF utilities lock basic features behind mandatory accounts,
-              stamp watermarks across pages, or upload confidential contracts, bank statements, and
-              tax forms to remote servers. {SITE_CONFIG.name} was created so anyone on a laptop,
-              tablet, or smartphone can complete routine PDF jobs in their browser without handing
-              over personal files or installing desktop software.
+              pages, reducing attachment sizes, converting between images and PDFs, and turning
+              plain text into clean PDFs—simple and private. Many online PDF utilities lock basic
+              features behind mandatory accounts, stamp watermarks across pages, or upload
+              confidential contracts, bank statements, and tax forms to remote servers.{' '}
+              {SITE_CONFIG.name} was created so anyone on a laptop, tablet, or smartphone can
+              complete routine PDF jobs in their browser without handing over personal files or
+              installing desktop software.
             </p>
           </section>
 
-          <section>
+          <section id="author" className="scroll-mt-24">
             <h2 className="text-xl font-bold text-gray-900 mb-2.5">Who runs AJN PDF</h2>
             <p className="mb-3">
-              {SITE_CONFIG.name} is independently built and maintained by{' '}
+              {SITE_CONFIG.name} is independently built, written, and maintained by{' '}
               <strong>{SITE_CONFIG.ownerName}</strong> in <strong>{SITE_CONFIG.ownerLocation}</strong>.
-              The project was built out of a practical need for a lightweight, honest set of PDF
-              tools that run directly inside modern web browsers without server upload queues,
-              registration walls, or dark-pattern download screens.
+              The project was built out of a practical need for a lightweight, honest set of six
+              core PDF tools that run directly inside modern web browsers without server upload
+              queues, registration walls, or dark-pattern download screens.
             </p>
             <p>
               You can reach {SITE_CONFIG.ownerName} directly with bug reports, feature suggestions,
@@ -89,21 +100,23 @@ export default function AboutPage() {
               backend queue, {SITE_CONFIG.name} executes every operation inside your own web browser
               tab. When you open a tool and select a PDF or photo, your browser reads the binary
               data straight from local disk or your camera roll into temporary tab memory. Merging,
-              page extraction, and image-to-PDF assembly run through <code>pdf-lib</code>, while
-              page thumbnails, JPG exports, and canvas compression run through Mozilla’s{' '}
-              <code>pdf.js</code> engine and HTML5 Canvas. Once you click download, your browser
-              hands back a fresh local file—and when you clear the workspace or close the tab,
-              temporary memory is released. Zero document bytes ever cross the network.
+              page extraction, image-to-PDF assembly, and plain text-to-PDF conversion run through{' '}
+              <code>pdf-lib</code>, while page thumbnails, JPG exports, and canvas compression run
+              through Mozilla’s <code>pdf.js</code> engine and HTML5 Canvas. Once you click
+              download, your browser hands back a fresh local file—and when you clear the workspace
+              or close the tab, temporary memory is released. Zero document bytes ever cross the
+              network.
             </p>
           </section>
 
           <section>
             <h2 className="text-xl font-bold text-gray-900 mb-2.5">What makes AJN PDF different</h2>
             <p className="mb-4">
-              {SITE_CONFIG.name} focuses on six core PDF jobs rather than cluttering the screen
-              with dozens of unrelated widgets. There are no account walls, no daily task caps, no
-              watermarks, and no server upload queues. Every interface is designed for both desktop
-              and mobile screens with keyboard-accessible controls and explicit error messages.
+              {SITE_CONFIG.name} focuses on six core PDF tools—Merge PDF, Split PDF, Compress PDF,
+              JPG to PDF, PDF to JPG, and Text to PDF—rather than cluttering the screen with dozens
+              of unrelated widgets. There are no account walls, no daily task caps, no watermarks,
+              and no server upload queues. Every interface is designed for both desktop and mobile
+              screens with keyboard-accessible controls and explicit error messages.
             </p>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               {TOOLS_LIST.map((tool) => (

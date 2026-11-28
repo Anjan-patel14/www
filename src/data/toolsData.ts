@@ -66,9 +66,9 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
           'Drag rows up or down—or tap the up and down arrow buttons on mobile—until the top-to-bottom list matches your desired page order.',
       },
       {
-        title: 'Merge and save merged.pdf',
+        title: 'Merge, preview, and save merged.pdf',
         description:
-          'Click Merge PDFs to assemble the combined document in your browser, then click Download merged.pdf to save it to your device.',
+          'Click Merge PDFs to assemble the combined document in your browser, then preview the result, share it directly on supported devices, or click Download merged.pdf to save it.',
       },
     ],
     whyUseHeading: 'Why use AJN PDF to combine PDFs',
@@ -169,9 +169,9 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
           'Enter ranges like 1-3, 5, 8-10, click thumbnails directly to toggle pages, or enter how many pages belong in each chunk.',
       },
       {
-        title: 'Split and download',
+        title: 'Split, preview, and download',
         description:
-          'Click Split PDF. If your choice creates one file, it downloads as a PDF; if it creates multiple files, they download together in a ZIP archive.',
+          'Click Split PDF. Single-file results can be previewed in the browser, shared, or saved directly as a PDF; multi-file results download together in a ZIP archive.',
       },
     ],
     whyUseHeading: 'Why use AJN PDF to extract PDF pages',
@@ -245,7 +245,7 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
     id: 'compress',
     seoTitle: 'Compress PDF Free – Reduce File Size | AJN PDF',
     seoDescription:
-      'Reduce PDF file size right in your browser with Low, Recommended, and Extreme presets. Private, client-side, and free.',
+      'Reduce PDF file size right in your browser with Auto Best Quality presets or a custom KB/MB target size. Private, client-side, and free.',
     h1: 'Compress PDF',
     subtitle: 'Shrink oversized PDFs with Auto best quality presets or enter a custom target in KB or MB.',
     whatIsHeading: 'What is Compress PDF and when do you need it',
@@ -272,9 +272,9 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
           'Click Compress PDF. Pages are calibrated and processed sequentially in your browser memory with a live progress bar and a Cancel button.',
       },
       {
-        title: 'Review savings and download',
+        title: 'Review savings, preview, and download',
         description:
-          'Compare original size, new size, and percentage saved on the result screen, then download your compressed PDF.',
+          'Compare original size, new size, and percentage saved on the result screen, preview or share the compressed PDF, and save it to your device.',
       },
     ],
     whyUseHeading: 'Why use AJN PDF to shrink PDF files',
@@ -375,9 +375,9 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
           'Select A4, US Letter, or Fit to image size; choose Auto, Portrait, or Landscape orientation; and pick No margin, Small margin, or Big margin.',
       },
       {
-        title: 'Convert and download images.pdf',
+        title: 'Convert, preview, and download images.pdf',
         description:
-          'Click Convert to PDF to build the document locally in your browser, then save images.pdf to your device.',
+          'Click Convert to PDF to build the document locally in your browser, then inspect the preview, share it, or save images.pdf to your device.',
       },
     ],
     whyUseHeading: 'Why use AJN PDF to convert images to PDF',
@@ -451,14 +451,14 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
     id: 'pdf-to-jpg',
     seoTitle: 'PDF to JPG Converter Free – High-Res | AJN PDF',
     seoDescription:
-      'Convert PDF pages into 2x scale JPG images right in your browser. Download individual pages or all pages as a ZIP archive.',
+      'Convert PDF pages into crisp 2x or 3x scale JPG images right in your browser. Download individual pages or all pages as a ZIP archive.',
     h1: 'PDF to JPG',
-    subtitle: 'Render every page of your PDF into 2x scale JPG images ready to download.',
+    subtitle: 'Render every page of your PDF into crisp 2x or 3x scale JPG images ready to download.',
     whatIsHeading: 'What is PDF to JPG and when do you need it',
     whatIsParagraphs: [
       'PDF to JPG renders every page of a PDF document into a standalone JPEG image file (named page-1.jpg, page-2.jpg, and so on). While PDFs work well for multi-page printing and document archiving, many platforms—including social media feeds, website image galleries, chat apps, and slide editors—require standard .jpg image files rather than PDF documents.',
-      'Instead of taking manual screen captures that crop margins unevenly or capture low-resolution monitor pixels, PDF to JPG uses Mozilla’s pdf.js engine inside your browser to rasterize each page at 2x scale onto an HTML5 Canvas. You can choose between Normal quality (75% JPEG encoding for smaller files) and High quality (92% JPEG encoding for crisper text and fine lines).',
-      'Once conversion completes, every rendered page appears in an interactive preview grid showing its exact pixel dimensions and file size. You can download just the single page you need with its individual Download page-N.jpg button, or download the entire document at once packaged inside pdf-images.zip.',
+      'Instead of taking manual screen captures that crop margins unevenly or capture low-resolution monitor pixels, PDF to JPG uses Mozilla’s pdf.js engine inside your browser to rasterize each page onto an HTML5 Canvas. You can choose between Normal quality (2x scale, 85% JPEG encoding for lighter web files) and High quality (3x scale, 95% JPEG encoding for sharper text, charts, and fine lines).',
+      'Once conversion completes, every rendered page appears in an interactive preview grid showing its exact pixel dimensions and file size. You can download just the single page you need with its individual Download page-N.jpg button, share it on supported devices, or download the entire document at once packaged inside pdf-images.zip.',
     ],
     howToHeading: 'How to convert PDF to JPG in 4 steps',
     steps: [
@@ -470,12 +470,12 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
       {
         title: 'Choose Normal or High quality',
         description:
-          'Pick Normal quality (2x scale, 75% JPEG) for lighter web images or High quality (2x scale, 92% JPEG) for sharper text and charts.',
+          'Pick Normal quality (2x scale, 85% JPEG) for lighter web images or High quality (3x scale, 95% JPEG) for sharper text and charts.',
       },
       {
         title: 'Render pages in your browser',
         description:
-          'Click Convert to JPG. Each page renders sequentially at 2x resolution with a live progress indicator and Cancel button.',
+          'Click Convert to JPG. Each page renders sequentially at your chosen resolution with a live progress indicator and Cancel button.',
       },
       {
         title: 'Download single JPGs or a ZIP',
@@ -490,8 +490,8 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
     ],
     tipsHeading: 'Tips for reliable results',
     tips: [
-      'Choose High quality (92% JPEG) when converting PDFs that contain small body text, dense tables, or thin diagram lines.',
-      'Choose Normal quality (75% JPEG) when converting photo-heavy brochures or posters where smaller kilobyte size matters more than fine print.',
+      'Choose High quality (3x scale, 95% JPEG) when converting PDFs that contain small body text, dense tables, or thin diagram lines.',
+      'Choose Normal quality (2x scale, 85% JPEG) when converting photo-heavy brochures or posters where smaller kilobyte size matters more than ultra-high resolution.',
       'If you only need JPG images for two or three pages out of a 60-page PDF, extract those pages with Split PDF first so you do not have to wait for all 60 pages to render.',
       'On smartphones, tapping the individual Download page-N.jpg button beneath the page you need saves that image directly without requiring you to unzip an archive.',
     ],
@@ -521,7 +521,7 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
       {
         question: 'At what resolution are the JPG images rendered?',
         answer:
-          'Pages are rendered at 2x scale relative to standard PDF point dimensions (up to a 4096-pixel maximum side cap), producing sharp images for slides, printing, and web sharing.',
+          'Normal quality renders pages at 2x scale and High quality renders at 3x scale relative to standard PDF point dimensions (up to a 4096-pixel maximum side cap), producing sharp images for slides, printing, and web sharing.',
       },
       {
         question: 'Can I download just one specific page as a JPG without downloading a ZIP?',
@@ -531,7 +531,7 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
       {
         question: 'What is the difference between Normal and High quality?',
         answer:
-          'Both render at 2x scale, but Normal encodes the image at 75% JPEG quality for smaller file sizes, whereas High encodes at 92% JPEG quality for cleaner edges around text.',
+          'Normal renders at 2x scale and 85% JPEG quality for lighter web files, whereas High renders at 3x scale and 95% JPEG quality for sharper lettering, charts, and fine lines.',
       },
       {
         question: 'Is my PDF uploaded anywhere to generate the JPG files?',
@@ -581,9 +581,9 @@ export const TOOLS_CONTENT: Record<ToolContentData['id'], ToolContentData> = {
           'Click Convert to PDF. The browser formats lines, wraps words, and paginates the document in local memory with a progress indicator.',
       },
       {
-        title: 'Review preview and download',
+        title: 'Preview, share, and download',
         description:
-          'Inspect the first-page thumbnail preview and download your finished PDF file instantly.',
+          'Inspect the first-page thumbnail or full-screen PDF preview, share the file on supported devices, or download your finished PDF immediately.',
       },
     ],
     whyUseHeading: 'Why use AJN PDF to convert text to PDF',

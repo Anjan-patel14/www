@@ -52,8 +52,9 @@ export default function BlogPostPage() {
     datePublished: post.publishedIso,
     dateModified: post.modifiedIso,
     author: {
-      '@type': 'Organization',
+      '@type': 'Person',
       name: post.author,
+      url: `${SITE_CONFIG.url}/about`,
     },
     publisher: {
       '@type': 'Organization',
@@ -90,7 +91,15 @@ export default function BlogPostPage() {
               {post.category}
             </Link>
             <span aria-hidden="true">·</span>
-            <span>By {post.author}</span>
+            <span>
+              By{' '}
+              <Link
+                to="/about"
+                className="font-medium text-gray-800 hover:text-brand hover:underline"
+              >
+                {post.author}
+              </Link>
+            </span>
             <span aria-hidden="true">·</span>
             <span>
               Published <time dateTime={post.publishedIso}>{post.publishedAt}</time>
@@ -126,6 +135,40 @@ export default function BlogPostPage() {
             </section>
           ))}
         </div>
+
+        {/* Author Identity Box */}
+        <aside
+          aria-label="About the author"
+          className="mt-8 bg-white rounded-2xl border border-gray-200 shadow-sm p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div>
+            <p className="text-xs font-semibold text-gray-500 mb-1">Written and verified by</p>
+            <h2 className="text-base font-bold text-gray-900">
+              <Link to="/about" className="hover:text-brand hover:underline">
+                {post.author}
+              </Link>
+            </h2>
+            <p className="text-sm text-gray-600 mt-1 leading-relaxed">
+              Creator and maintainer of {SITE_CONFIG.name} ({SITE_CONFIG.ownerLocation}). Every
+              workflow, limit, and troubleshooting step in this guide is tested directly against our
+              live client-side PDF engine.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3 shrink-0 text-sm font-medium">
+            <Link to="/about" className="text-brand hover:text-brand-hover hover:underline">
+              About author
+            </Link>
+            <span className="text-gray-300" aria-hidden="true">
+              ·
+            </span>
+            <Link
+              to="/editorial-policy"
+              className="text-brand hover:text-brand-hover hover:underline"
+            >
+              Editorial policy
+            </Link>
+          </div>
+        </aside>
 
         <AdSlot id={`blog-post-${post.slug}-in-article`} placement="blog-in-article" />
 

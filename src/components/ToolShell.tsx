@@ -245,7 +245,34 @@ export function ToolShell({ tool, path, error, onClearError, children }: ToolShe
           </div>
         </section>
 
-        {/* 7. Frequently asked questions */}
+        {/* 7. Privacy and local file handling */}
+        <section aria-labelledby="privacy-handling-heading" className="mt-12">
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 sm:p-8">
+            <h2
+              id="privacy-handling-heading"
+              className="text-2xl font-bold text-gray-900 mb-3 flex items-center gap-2.5"
+            >
+              <Lock className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
+              <span>Privacy and local file handling</span>
+            </h2>
+            <p className="text-gray-600 text-base leading-relaxed">
+              {tool.h1} runs 100% locally inside your web browser tab using client-side JavaScript.
+              When you select a document or image, your browser reads the bytes directly into
+              temporary tab memory without uploading your file to any remote server. Closing or
+              refreshing the tab immediately releases that memory. Read our{' '}
+              <Link to="/privacy-policy" className="text-brand font-medium hover:underline">
+                Privacy Policy
+              </Link>{' '}
+              or learn who maintains {SITE_CONFIG.name} on our{' '}
+              <Link to="/about" className="text-brand font-medium hover:underline">
+                About page
+              </Link>
+              .
+            </p>
+          </div>
+        </section>
+
+        {/* 8. Frequently asked questions */}
         <section aria-labelledby="faq-heading" className="mt-12">
           <h2 id="faq-heading" className="text-2xl font-bold text-gray-900 mb-5">
             Frequently asked questions
@@ -261,7 +288,7 @@ export function ToolShell({ tool, path, error, onClearError, children }: ToolShe
           <h2 id="related-tools-heading" className="text-2xl font-bold text-gray-900 mb-5">
             Related PDF tools
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {relatedTools.map((rel) => (
               <motion.div
                 key={rel.id}
