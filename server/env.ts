@@ -95,9 +95,9 @@ export function getFirebaseAppletConfig(rootDir = process.cwd()): FirebaseApplet
     }
   }
 
-  const projectId = envProject || (fileConfig.projectId || '').trim();
-  const apiKey = envApiKey || (fileConfig.apiKey || '').trim();
-  const firestoreDatabaseId = envDbId || (fileConfig.firestoreDatabaseId || '(default)').trim();
+  const projectId = (fileConfig.projectId || '').trim() || envProject;
+  const apiKey = (fileConfig.apiKey || '').trim() || envApiKey;
+  const firestoreDatabaseId = (fileConfig.firestoreDatabaseId || '').trim() || envDbId || '(default)';
   const appId = (fileConfig.appId || '').trim();
   const authDomain = (fileConfig.authDomain || (projectId ? `${projectId}.firebaseapp.com` : '')).trim();
 
