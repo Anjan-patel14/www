@@ -15,7 +15,7 @@
     "admin:hash-password": "tsx scripts/hash-admin-password.ts",
     "seed:posts": "tsx scripts/seed-existing-posts.ts",
     "test:security": "tsx scripts/test-security.ts",
-    "start": "node server.ts",
+    "start": "npm run build && node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
