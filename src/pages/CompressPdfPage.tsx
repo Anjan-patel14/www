@@ -5,6 +5,7 @@ import { ToolShell } from '../components/ToolShell';
 import { DropZone } from '../components/DropZone';
 import { ProcessingProgress } from '../components/ProcessingProgress';
 import { ResultSuccessCard } from '../components/ResultSuccessCard';
+import { PdfMetadataPreview } from '../components/PdfMetadataPreview';
 import {
   compressPdfFile,
   downloadBlob,
@@ -268,6 +269,8 @@ export default function CompressPdfPage() {
                   <span>Remove</span>
                 </button>
               </div>
+
+              <PdfMetadataPreview file={pdf.file} />
 
               {/* Mode Selection Tabs (Auto Best Quality vs Manual Target) */}
               <div>

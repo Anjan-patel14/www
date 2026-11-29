@@ -5,6 +5,7 @@ import { ToolShell } from '../components/ToolShell';
 import { DropZone } from '../components/DropZone';
 import { ProcessingProgress } from '../components/ProcessingProgress';
 import { ResultSuccessCard } from '../components/ResultSuccessCard';
+import { PdfMetadataPreview } from '../components/PdfMetadataPreview';
 import {
   downloadBlob,
   formatBytes,
@@ -314,6 +315,8 @@ export default function SplitPdfPage() {
                   <span>Remove</span>
                 </button>
               </div>
+
+              <PdfMetadataPreview file={pdf.file} />
 
               {/* Mode Tabs */}
               <div

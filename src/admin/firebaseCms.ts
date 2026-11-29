@@ -89,9 +89,20 @@ export function formatFirestoreErrorForUi(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
   let detail = raw;
   try {
-    const parsed = JSON.parse(raw) as { error?: string; operationType?: string; path?: string };
-    if (parsed && typeof parsed.error === 'string') {
-      detail = parsed.error;
+    const parsed = JSON.parse(raw) as {
+      error?: string | { message?: string; code?: number };
+      message?: string;
+    };
+    if (parsed) {
+      if (typeof parsed.error === 'string') {
+        detail = parsed.error;
+      } else if (parsed.error && typeof parsed.error === 'object') {
+        if (typeof parsed.error.message === 'string') {
+          detail = parsed.error.message;
+        }
+      } else if (typeof parsed.message === 'string') {
+        detail = parsed.message;
+      }
     }
   } catch {
     // not JSON
@@ -103,8 +114,11 @@ export function formatFirestoreErrorForUi(err: unknown): string {
   if (detail.includes('Quota exceeded')) {
     return 'Firestore usage quota exceeded for today. Quota resets the next day.';
   }
-  if (detail.includes('Missing or insufficient permissions')) {
+  if (detail.includes('Missing or insufficient permissions') || detail.includes('PERMISSION_DENIED')) {
     return 'Firestore permissions denied for the current account. Sign in with the authorized admin Google account (anjanpatel324@gmail.com).';
+  }
+  if (detail.startsWith('{') && detail.includes('"error"')) {
+    return 'An unexpected Firestore error occurred. Please check console logs.';
   }
   return detail;
 }
