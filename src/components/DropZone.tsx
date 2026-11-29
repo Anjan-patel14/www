@@ -71,10 +71,10 @@ export function DropZone({
       className={`relative rounded-2xl border-2 border-dashed transition-colors text-center select-none ${
         compact ? 'p-4 sm:p-6' : 'px-4 py-8 sm:px-8 sm:py-14'
       } ${
-        isDragging
+        isDragging || busy
           ? 'border-brand bg-brand-tint animate-pulse'
           : 'border-gray-300 bg-gray-50/70 hover:border-brand-tint-border hover:bg-brand-tint/40'
-      } ${busy ? 'opacity-70 pointer-events-none' : 'cursor-pointer'}`}
+      } ${busy ? 'pointer-events-none' : 'cursor-pointer'}`}
     >
       <input
         ref={inputRef}
