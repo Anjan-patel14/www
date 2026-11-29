@@ -5,7 +5,7 @@ export interface RateLimitResult {
   allowed: boolean;
   remaining: number;
   retryAfterSeconds: number;
-  backend: 'upstash-redis' | 'memory-dev-only';
+  backend: 'upstash-redis' | 'memory-fallback';
 }
 
 interface MemoryBucket {
@@ -57,6 +57,7 @@ export async function checkLoginRateLimit(rawIdentifier: string): Promise<RateLi
     const res = await upstashPipeline([
       ['TTL', lockKey],
       ['GET', countKey],
+      ['TTL', countKey],
     ]);
     if (res) {
       const lockTtl = Number(res[0]?.result ?? -2);
@@ -69,10 +70,19 @@ export async function checkLoginRateLimit(rawIdentifier: string): Promise<RateLi
         };
       }
       const attempts = Number(res[1]?.result ?? 0);
+      const countTtl = Number(res[2]?.result ?? -2);
+      if (attempts >= LOGIN_MAX_ATTEMPTS) {
+        return {
+          allowed: false,
+          remaining: 0,
+          retryAfterSeconds: countTtl > 0 ? countTtl : Math.ceil(LOGIN_LOCKOUT_MS / 1000),
+          backend: 'upstash-redis',
+        };
+      }
       return {
-        allowed: attempts < LOGIN_MAX_ATTEMPTS,
+        allowed: true,
         remaining: Math.max(0, LOGIN_MAX_ATTEMPTS - attempts),
-        retryAfterSeconds: attempts >= LOGIN_MAX_ATTEMPTS ? Math.ceil(LOGIN_LOCKOUT_MS / 1000) : 0,
+        retryAfterSeconds: 0,
         backend: 'upstash-redis',
       };
     }
@@ -85,7 +95,7 @@ export async function checkLoginRateLimit(rawIdentifier: string): Promise<RateLi
         allowed: false,
         remaining: 0,
         retryAfterSeconds: Math.max(1, Math.ceil((bucket.lockedUntil - now) / 1000)),
-        backend: 'memory-dev-only',
+        backend: 'memory-fallback',
       };
     }
     if (now - bucket.windowStart >= LOGIN_WINDOW_MS) {
@@ -96,21 +106,21 @@ export async function checkLoginRateLimit(rawIdentifier: string): Promise<RateLi
         allowed: false,
         remaining: 0,
         retryAfterSeconds: Math.ceil(LOGIN_LOCKOUT_MS / 1000),
-        backend: 'memory-dev-only',
+        backend: 'memory-fallback',
       };
     } else {
       return {
         allowed: true,
         remaining: Math.max(0, LOGIN_MAX_ATTEMPTS - bucket.attempts),
         retryAfterSeconds: 0,
-        backend: 'memory-dev-only',
+        backend: 'memory-fallback',
       };
     }
   }
 
   if (isProductionRuntime()) {
     console.warn(
-      '[AJN Security] Login rate limiter is running in-memory. Configure UPSTASH_REDIS_REST_URL/TOKEN for durable serverless lockouts.'
+      '[AJN Security] Login rate limiter is using in-memory fallback. Configure Upstash Redis credentials for durable serverless lockouts.'
     );
   }
 
@@ -118,7 +128,7 @@ export async function checkLoginRateLimit(rawIdentifier: string): Promise<RateLi
     allowed: true,
     remaining: LOGIN_MAX_ATTEMPTS,
     retryAfterSeconds: 0,
-    backend: 'memory-dev-only',
+    backend: 'memory-fallback',
   };
 }
 
@@ -131,26 +141,28 @@ export async function recordFailedLoginAttempt(rawIdentifier: string): Promise<R
   if (getUpstashRedisConfig()) {
     const countKey = `ajn:att:${keyHash}`;
     const lockKey = `ajn:lock:${keyHash}`;
-    const res = await upstashPipeline([
-      ['INCR', countKey],
-      ['EXPIRE', countKey, windowSec],
-    ]);
-    const attempts = Number(res?.[0]?.result ?? 1);
-    if (attempts >= LOGIN_MAX_ATTEMPTS) {
-      await upstashPipeline([['SETEX', lockKey, lockoutSec, '1']]);
+    const res = await upstashPipeline([['INCR', countKey]]);
+    if (res) {
+      const attempts = Number(res[0]?.result ?? 1);
+      if (attempts === 1) {
+        await upstashPipeline([['EXPIRE', countKey, windowSec]]);
+      }
+      if (attempts >= LOGIN_MAX_ATTEMPTS) {
+        await upstashPipeline([['SETEX', lockKey, lockoutSec, '1']]);
+        return {
+          allowed: false,
+          remaining: 0,
+          retryAfterSeconds: lockoutSec,
+          backend: 'upstash-redis',
+        };
+      }
       return {
-        allowed: false,
-        remaining: 0,
-        retryAfterSeconds: lockoutSec,
+        allowed: true,
+        remaining: Math.max(0, LOGIN_MAX_ATTEMPTS - attempts),
+        retryAfterSeconds: 0,
         backend: 'upstash-redis',
       };
     }
-    return {
-      allowed: true,
-      remaining: Math.max(0, LOGIN_MAX_ATTEMPTS - attempts),
-      retryAfterSeconds: 0,
-      backend: 'upstash-redis',
-    };
   }
 
   const current = memoryBuckets.get(keyHash);
@@ -168,7 +180,7 @@ export async function recordFailedLoginAttempt(rawIdentifier: string): Promise<R
     allowed: nextAttempts < LOGIN_MAX_ATTEMPTS,
     remaining: Math.max(0, LOGIN_MAX_ATTEMPTS - nextAttempts),
     retryAfterSeconds: lockedUntil ? lockoutSec : 0,
-    backend: 'memory-dev-only',
+    backend: 'memory-fallback',
   };
 }
 
@@ -193,17 +205,19 @@ export async function checkTrackRateLimit(rawIdentifier: string): Promise<RateLi
 
   if (getUpstashRedisConfig()) {
     const key = `ajn:trk:${keyHash}`;
-    const res = await upstashPipeline([
-      ['INCR', key],
-      ['EXPIRE', key, windowSec],
-    ]);
-    const count = Number(res?.[0]?.result ?? 1);
-    return {
-      allowed: count <= TRACK_MAX_REQUESTS,
-      remaining: Math.max(0, TRACK_MAX_REQUESTS - count),
-      retryAfterSeconds: count > TRACK_MAX_REQUESTS ? windowSec : 0,
-      backend: 'upstash-redis',
-    };
+    const res = await upstashPipeline([['INCR', key]]);
+    if (res) {
+      const count = Number(res[0]?.result ?? 1);
+      if (count === 1) {
+        await upstashPipeline([['EXPIRE', key, windowSec]]);
+      }
+      return {
+        allowed: count <= TRACK_MAX_REQUESTS,
+        remaining: Math.max(0, TRACK_MAX_REQUESTS - count),
+        retryAfterSeconds: count > TRACK_MAX_REQUESTS ? windowSec : 0,
+        backend: 'upstash-redis',
+      };
+    }
   }
 
   const existing = memoryBuckets.get(keyHash);
@@ -213,7 +227,7 @@ export async function checkTrackRateLimit(rawIdentifier: string): Promise<RateLi
       allowed: true,
       remaining: TRACK_MAX_REQUESTS - 1,
       retryAfterSeconds: 0,
-      backend: 'memory-dev-only',
+      backend: 'memory-fallback',
     };
   }
   existing.attempts += 1;
@@ -221,6 +235,6 @@ export async function checkTrackRateLimit(rawIdentifier: string): Promise<RateLi
     allowed: existing.attempts <= TRACK_MAX_REQUESTS,
     remaining: Math.max(0, TRACK_MAX_REQUESTS - existing.attempts),
     retryAfterSeconds: existing.attempts > TRACK_MAX_REQUESTS ? windowSec : 0,
-    backend: 'memory-dev-only',
+    backend: 'memory-fallback',
   };
 }

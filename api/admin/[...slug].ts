@@ -1,6 +1,6 @@
 import {
+  ADMIN_NOINDEX_HEADERS,
   handleAdminLogin,
-  handleAdminFirebaseLogin,
   handleAdminSession,
   handleAdminLogout,
   handleAdminDeployHook,
@@ -29,9 +29,6 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
   switch (route) {
     case 'login':
       unifiedRes = await handleAdminLogin(unifiedReq);
-      break;
-    case 'firebase-login':
-      unifiedRes = await handleAdminFirebaseLogin(unifiedReq);
       break;
     case 'session':
       unifiedRes = await handleAdminSession(unifiedReq);
@@ -67,7 +64,10 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     default:
       unifiedRes = {
         status: 404,
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        headers: {
+          ...ADMIN_NOINDEX_HEADERS,
+          'Content-Type': 'application/json; charset=utf-8',
+        },
         body: { error: 'Not found.' },
       };
       break;

@@ -17,7 +17,7 @@ export const SESSION_TTL_SECONDS = 2 * 60 * 60; // 2 hours
 export interface AdminSession {
   sid: string;
   username: string;
-  authMethod: 'password' | 'firebase';
+  authMethod: 'password';
   csrfToken: string;
   iat: number;
   exp: number;
@@ -30,7 +30,7 @@ interface PreCsrfPayload {
 
 interface StoredMemorySession {
   username: string;
-  authMethod: 'password' | 'firebase';
+  authMethod: 'password';
   csrfToken: string;
   expiresAt: number;
   revoked: boolean;
@@ -216,7 +216,7 @@ export function verifyPreLoginCsrf(
     return safeEqualStrings(rawCookie, headerToken);
   }
 
-  // Fallback for strict third-party cookie-blocked iframes (e.g. AI Studio preview):
+  // Fallback for strict third-party cookie-blocked iframes:
   // Require verified same-origin + custom X-Requested-With header + valid server-HMAC-signed token.
   if (
     headers &&
@@ -250,7 +250,6 @@ export function verifySameOrigin(headers: HeaderMap): boolean {
       if (candidateHosts.includes(originHost)) {
         return true;
       }
-      // Behind reverse proxies that rewrite Host to localhost/127.0.0.1 without X-Forwarded-Host:
       if (secFetchSite === 'same-origin' && customHeaderOk) {
         if (!referer) return true;
         try {
@@ -284,7 +283,6 @@ export function verifySameOrigin(headers: HeaderMap): boolean {
 export async function createAdminSession(
   username: string,
   secure: boolean,
-  authMethod: 'password' | 'firebase' = 'password',
   headers?: HeaderMap
 ): Promise<{ session: AdminSession; setCookie: string } | null> {
   const secret = getSessionSecret();
@@ -298,7 +296,7 @@ export async function createAdminSession(
   const session: AdminSession = {
     sid,
     username,
-    authMethod,
+    authMethod: 'password',
     csrfToken,
     iat: nowSec,
     exp: expSec,
@@ -309,12 +307,12 @@ export async function createAdminSession(
       'SETEX',
       `ajn:sess:${sid}`,
       SESSION_TTL_SECONDS,
-      JSON.stringify({ username, authMethod, csrfToken, exp: expSec }),
+      JSON.stringify({ username, authMethod: 'password', csrfToken, exp: expSec }),
     ]);
   } else {
     memorySessions.set(sid, {
       username,
-      authMethod,
+      authMethod: 'password',
       csrfToken,
       expiresAt: expSec * 1000,
       revoked: false,
@@ -346,7 +344,7 @@ export async function verifyAdminSession(cookieHeader: string | undefined): Prom
     !payload.sid ||
     !payload.username ||
     !payload.csrfToken ||
-    (payload.authMethod !== 'password' && payload.authMethod !== 'firebase')
+    payload.authMethod !== 'password'
   ) {
     return null;
   }

@@ -12,7 +12,6 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import type { User } from 'firebase/auth';
 import {
   ALLOWED_BLOG_CATEGORIES,
   TOOL_ROUTE_OPTIONS,
@@ -20,20 +19,9 @@ import {
   validateBlogPostSeo,
   type CmsFaqItem,
 } from '../../../server/seoValidation';
-import { fetchPosts, triggerSiteDeploy } from '../api';
+import { createPost, deletePost, fetchPosts, updatePost } from '../api';
 import { SafeMarkdownPreview } from '../components/SafeMarkdownPreview';
-import {
-  deleteFirestorePost,
-  formatFirestoreErrorForUi,
-  saveFirestorePost,
-  subscribeFirestorePosts,
-} from '../firebaseCms';
 import type { AdminPostItem, PostsListResponse } from '../types';
-
-interface BlogManagerViewProps {
-  firebaseUser: User | null;
-  onConnectFirebase: () => Promise<void>;
-}
 
 type StatusFilter = 'all' | 'published' | 'draft';
 type EditorTab = 'write' | 'preview';
@@ -108,12 +96,10 @@ function formatDate(iso: string | null): string {
   }
 }
 
-export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManagerViewProps) {
-  const [serverData, setServerData] = useState<PostsListResponse | null>(null);
-  const [liveFsPosts, setLiveFsPosts] = useState<AdminPostItem[] | null>(null);
+export function BlogManagerView() {
+  const [data, setData] = useState<PostsListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [connectingFirebase, setConnectingFirebase] = useState(false);
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -133,10 +119,10 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
     setLoading(true);
     setError(null);
     try {
-      const serverRes = await fetchPosts();
-      setServerData(serverRes);
+      const res = await fetchPosts();
+      setData(res);
     } catch (err) {
-      setError(formatFirestoreErrorForUi(err));
+      setError(err instanceof Error ? err.message : 'Unable to load blog posts.');
     } finally {
       setLoading(false);
     }
@@ -144,48 +130,7 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
 
   useEffect(() => {
     void loadPosts();
-  }, [firebaseUser?.uid]);
-
-  useEffect(() => {
-    if (!firebaseUser) {
-      setLiveFsPosts(null);
-      return;
-    }
-    const unsubscribe = subscribeFirestorePosts(
-      (posts) => {
-        setLiveFsPosts(posts);
-        setLoading(false);
-      },
-      (errMessage) => {
-        setError(errMessage);
-        setLoading(false);
-      }
-    );
-    return () => unsubscribe();
-  }, [firebaseUser?.uid]);
-
-  const data = useMemo<PostsListResponse | null>(() => {
-    if (!serverData && !liveFsPosts) return null;
-    const base = serverData || {
-      databaseConfigured: true,
-      error: null,
-      staticBaselineCount: 11,
-      posts: [],
-    };
-    if (!firebaseUser || !liveFsPosts) {
-      return base;
-    }
-    const fsSlugs = new Set(liveFsPosts.map((p) => p.slug));
-    const merged = [
-      ...liveFsPosts,
-      ...base.posts.filter((p) => p.source === 'static-bundle' && !fsSlugs.has(p.slug)),
-    ];
-    return {
-      ...base,
-      databaseConfigured: true,
-      posts: merged,
-    };
-  }, [serverData, liveFsPosts, firebaseUser]);
+  }, []);
 
   const filteredPosts = useMemo(() => {
     const list = data?.posts || [];
@@ -252,18 +197,6 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
     });
   };
 
-  const handleConnectGoogle = async () => {
-    setConnectingFirebase(true);
-    setError(null);
-    try {
-      await onConnectFirebase();
-    } catch (err) {
-      setError(formatFirestoreErrorForUi(err));
-    } finally {
-      setConnectingFirebase(false);
-    }
-  };
-
   const handleSave = async (targetStatus: 'draft' | 'published') => {
     if (!editor) return;
     setFeedback(null);
@@ -272,68 +205,47 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
       setFeedback({
         type: 'error',
         message:
-          'Built-in static baseline posts are read-only here to protect existing URLs and dates.',
-      });
-      return;
-    }
-
-    if (!firebaseUser) {
-      setFeedback({
-        type: 'error',
-        message: 'Sign in with your authorized Google account to save or publish posts to Firebase Firestore.',
+          'Built-in baseline posts are read-only here to protect existing URLs and dates.',
       });
       return;
     }
 
     setSaving(true);
     try {
-      const existingForSeo = (data?.posts || []).map((p) => ({
-        id: p.id,
-        slug: p.slug,
-        title: p.title,
-      }));
+      const payload = {
+        title: editor.title,
+        slug: editor.slug,
+        category: editor.category,
+        excerpt: editor.excerpt,
+        metaDescription: editor.metaDescription,
+        content: editor.content,
+        faq: editor.faq,
+        relatedToolPath: editor.relatedToolPath,
+        relatedToolName: editor.relatedToolName,
+        status: targetStatus,
+      };
 
-      const saved = await saveFirestorePost(
-        {
-          existingId: editor.id,
-          title: editor.title,
-          slug: editor.slug,
-          category: editor.category,
-          excerpt: editor.excerpt,
-          metaDescription: editor.metaDescription,
-          content: editor.content,
-          faq: editor.faq,
-          relatedToolPath: editor.relatedToolPath,
-          relatedToolName: editor.relatedToolName,
-          status: targetStatus,
-        },
-        existingForSeo
-      );
+      const res = editor.id
+        ? await updatePost(editor.id, payload)
+        : await createPost(payload);
 
-      setEditor(postToDraft(saved.post));
-      let deploySuffix = '';
-      if (targetStatus === 'published' || editor.status === 'published') {
-        try {
-          const deployRes = await triggerSiteDeploy(`Published/updated "${saved.post.title}"`);
-          if (deployRes.deploy?.message) {
-            deploySuffix = ` ${deployRes.deploy.message}`;
-          }
-        } catch {
-          // ignore deploy hook failure after Firestore write succeeded
-        }
+      if (res.post) {
+        setEditor(postToDraft(res.post));
       }
+      await loadPosts();
 
+      const deploySuffix = res.deploy?.message ? ` ${res.deploy.message}` : '';
       setFeedback({
         type: 'success',
         message:
           targetStatus === 'published'
-            ? `Post published to Firestore.${deploySuffix}`
-            : `Draft saved to Firestore.${deploySuffix}`,
+            ? `Post published.${deploySuffix}`
+            : `Draft saved.${deploySuffix}`,
       });
     } catch (err) {
       setFeedback({
         type: 'error',
-        message: formatFirestoreErrorForUi(err),
+        message: err instanceof Error ? err.message : 'Unable to save post.',
       });
     } finally {
       setSaving(false);
@@ -342,42 +254,24 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
 
   const handleDeleteConfirmed = async () => {
     if (!confirmDelete) return;
-    if (!firebaseUser) {
-      setFeedback({
-        type: 'error',
-        message: 'Connect your authorized Google account before deleting Firestore posts.',
-      });
-      setConfirmDelete(null);
-      return;
-    }
     setDeleting(true);
     setFeedback(null);
     try {
-      const wasPublished = confirmDelete.status === 'published';
-      await deleteFirestorePost(confirmDelete.id, confirmDelete.title);
+      const res = await deletePost(confirmDelete.id);
       if (editor?.id === confirmDelete.id) {
         setEditor(null);
       }
-      let deploySuffix = '';
-      if (wasPublished) {
-        try {
-          const deployRes = await triggerSiteDeploy(`Deleted published post "${confirmDelete.title}"`);
-          if (deployRes.deploy?.message) {
-            deploySuffix = ` ${deployRes.deploy.message}`;
-          }
-        } catch {
-          // non-fatal
-        }
-      }
+      await loadPosts();
+      const deploySuffix = res.deploy?.message ? ` ${res.deploy.message}` : '';
       setFeedback({
         type: 'success',
-        message: `Deleted "${confirmDelete.title}" from Firestore.${deploySuffix}`,
+        message: `Deleted "${confirmDelete.title}".${deploySuffix}`,
       });
       setConfirmDelete(null);
     } catch (err) {
       setFeedback({
         type: 'error',
-        message: formatFirestoreErrorForUi(err),
+        message: err instanceof Error ? err.message : 'Unable to delete post.',
       });
     } finally {
       setDeleting(false);
@@ -385,42 +279,24 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
   };
 
   const handleQuickTogglePublish = async (post: AdminPostItem) => {
-    if (post.source !== 'database' || !firebaseUser) return;
+    if (post.source !== 'database') return;
     setFeedback(null);
     try {
       const nextStatus = post.status === 'published' ? 'draft' : 'published';
-      const existingForSeo = (data?.posts || []).map((p) => ({
-        id: p.id,
-        slug: p.slug,
-        title: p.title,
-      }));
-      await saveFirestorePost(
-        {
-          existingId: post.id,
-          title: post.title,
-          slug: post.slug,
-          category: post.category,
-          excerpt: post.excerpt,
-          metaDescription: post.meta_description,
-          content: post.content,
-          faq: post.faq,
-          relatedToolPath: post.related_tool_path,
-          relatedToolName: post.related_tool_name,
-          status: nextStatus,
-        },
-        existingForSeo
-      );
-      let deploySuffix = '';
-      try {
-        const deployRes = await triggerSiteDeploy(
-          nextStatus === 'published' ? `Published "${post.title}"` : `Unpublished "${post.title}"`
-        );
-        if (deployRes.deploy?.message) {
-          deploySuffix = ` ${deployRes.deploy.message}`;
-        }
-      } catch {
-        // non-fatal
-      }
+      const res = await updatePost(post.id, {
+        title: post.title,
+        slug: post.slug,
+        category: post.category,
+        excerpt: post.excerpt,
+        metaDescription: post.meta_description,
+        content: post.content,
+        faq: post.faq,
+        relatedToolPath: post.related_tool_path,
+        relatedToolName: post.related_tool_name,
+        status: nextStatus,
+      });
+      await loadPosts();
+      const deploySuffix = res.deploy?.message ? ` ${res.deploy.message}` : '';
       setFeedback({
         type: 'success',
         message:
@@ -431,10 +307,12 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
     } catch (err) {
       setFeedback({
         type: 'error',
-        message: formatFirestoreErrorForUi(err),
+        message: err instanceof Error ? err.message : 'Unable to update post status.',
       });
     }
   };
+
+  const storageAvailable = data?.databaseConfigured ?? true;
 
   // ==================== EDITOR VIEW ====================
   if (editor) {
@@ -456,7 +334,7 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
             </button>
             <div className="min-w-0">
               <h1 className="text-xl font-semibold tracking-tight text-[#1F2421] truncate">
-                {editor.id ? (isReadOnly ? 'Inspect static post' : 'Edit post') : 'New blog post'}
+                {editor.id ? (isReadOnly ? 'Inspect baseline post' : 'Edit post') : 'New blog post'}
               </h1>
               <p className="text-xs text-[#5C635F]">
                 Author: <span className="font-medium text-[#1F2421]">Anjan Kumar</span> · Status:{' '}
@@ -471,7 +349,7 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
               <>
                 <button
                   type="button"
-                  disabled={saving || !firebaseUser}
+                  disabled={saving || !storageAvailable}
                   onClick={() => void handleSave('draft')}
                   className="min-h-[40px] px-4 py-2 rounded-xl border border-[#E6E4DF] bg-white text-xs font-semibold text-[#1F2421] hover:bg-[#F4F2EC] disabled:opacity-50"
                 >
@@ -479,7 +357,7 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
                 </button>
                 <button
                   type="button"
-                  disabled={saving || !firebaseUser || !validation?.canPublish}
+                  disabled={saving || !storageAvailable || !validation?.canPublish}
                   onClick={() => void handleSave('published')}
                   className="min-h-[40px] px-4 py-2 rounded-xl bg-[#2D6A4F] text-white text-xs font-semibold hover:bg-[#23533D] disabled:opacity-50"
                 >
@@ -492,23 +370,16 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
 
         {isReadOnly && (
           <div className="rounded-xl bg-[#F4F2EC] border border-[#E6E4DF] px-4 py-3 text-xs text-[#5C635F] leading-relaxed">
-            This is one of the 11 built-in static articles from <code className="font-mono">src/data/blogPosts.ts</code>. Built-in static baseline posts remain locked here to preserve canonical URLs and original publication dates.
+            Built-in baseline articles remain read-only here to preserve canonical URLs and original publication dates.
           </div>
         )}
 
-        {!firebaseUser && !isReadOnly && (
-          <div className="rounded-xl bg-[#FDF2EA] border border-[#D96B27]/25 px-4 py-3 text-xs text-[#9A4212] flex flex-wrap items-center justify-between gap-3">
-            <span>
-              Firebase Google session is not connected in this browser tab. Connect your authorized Google account to save or publish to Firestore.
-            </span>
-            <button
-              type="button"
-              disabled={connectingFirebase}
-              onClick={() => void handleConnectGoogle()}
-              className="min-h-[32px] px-3 py-1 rounded-lg bg-[#2D6A4F] text-white font-semibold hover:bg-[#23533D] disabled:opacity-60"
-            >
-              {connectingFirebase ? 'Connecting...' : 'Connect Google Account'}
-            </button>
+        {!storageAvailable && !isReadOnly && (
+          <div
+            role="alert"
+            className="rounded-xl bg-[#FDF2EA] border border-[#D96B27]/25 px-4 py-3 text-xs text-[#9A4212]"
+          >
+            Content storage is currently unavailable.
           </div>
         )}
 
@@ -559,7 +430,7 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
                   <input
                     id="post-slug"
                     type="text"
-                    disabled={isReadOnly}
+                    disabled={isReadOnly || Boolean(editor.id)}
                     value={editor.slug}
                     onChange={(e) =>
                       setEditor({
@@ -862,7 +733,7 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
             <section className="bg-white border border-[#E6E4DF] rounded-2xl p-5">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E6E4DF]">
                 <div>
-                  <h2 className="text-sm font-semibold text-[#1F2421]">SEO & Quality Checklist</h2>
+                  <h2 className="text-sm font-semibold text-[#1F2421]">SEO &amp; Quality Checklist</h2>
                   <p className="text-xs text-[#5C635F] tabular-nums">
                     {validation?.wordCount.toLocaleString() || 0} words · {validation?.passedCount || 0}/
                     {validation?.totalChecks || 15} passed
@@ -945,19 +816,9 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
         </div>
       </div>
 
-      {!firebaseUser && (
-        <div className="rounded-xl bg-[#FDF2EA] border border-[#D96B27]/25 px-4 py-3 text-xs text-[#9A4212] flex flex-wrap items-center justify-between gap-3">
-          <span>
-            Showing the {data?.staticBaselineCount ?? 11} built-in static articles plus publicly readable Firestore posts. Connect your Google account to view drafts and save/publish changes in Firebase Firestore.
-          </span>
-          <button
-            type="button"
-            disabled={connectingFirebase}
-            onClick={() => void handleConnectGoogle()}
-            className="min-h-[32px] px-3 py-1 rounded-lg bg-[#2D6A4F] text-white font-semibold hover:bg-[#23533D] disabled:opacity-60"
-          >
-            {connectingFirebase ? 'Connecting...' : 'Connect Google Account'}
-          </button>
+      {data && !data.databaseConfigured && (
+        <div className="rounded-xl bg-[#FDF2EA] border border-[#D96B27]/25 px-4 py-3 text-xs text-[#9A4212]">
+          Content storage is currently unavailable. Showing built-in baseline articles only.
         </div>
       )}
 
@@ -1054,7 +915,7 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
                       <p className="font-medium text-[#1F2421] truncate">{post.title}</p>
                       <p className="text-xs font-mono text-[#5C635F] truncate mt-0.5">
                         /blog/{post.slug}
-                        {post.source === 'static-bundle' ? ' · static baseline' : ''}
+                        {post.source === 'static-bundle' ? ' · baseline' : ''}
                       </p>
                     </td>
                     <td className="py-3.5 px-4 text-xs text-[#5C635F] whitespace-nowrap">
@@ -1142,7 +1003,7 @@ export function BlogManagerView({ firebaseUser, onConnectFirebase }: BlogManager
             </h2>
             <p className="text-sm text-[#5C635F] leading-relaxed">
               This permanently removes <span className="font-medium text-[#1F2421]">{confirmDelete.title}</span>{' '}
-              (<code className="font-mono text-xs">/blog/{confirmDelete.slug}</code>) from Firebase Firestore.
+              (<code className="font-mono text-xs">/blog/{confirmDelete.slug}</code>).
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button

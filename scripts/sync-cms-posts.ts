@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import dotenv from 'dotenv';
-import { listPublishedPostsFromFirestore } from '../server/firebaseVerify';
-import { countMarkdownWords, extractMarkdownSections } from '../server/seoValidation';
-import type { BlogCategory, BlogPost } from '../src/data/blogPostsPart1';
+import { listFirestorePosts } from '../server/firestoreAdmin.js';
+import { countMarkdownWords, extractMarkdownSections } from '../server/seoValidation.js';
+import type { BlogCategory, BlogPost } from '../src/data/blogPostsPart1.js';
 
 dotenv.config({ quiet: true });
 
@@ -40,7 +40,7 @@ async function writeGeneratedFile(posts: BlogPost[]) {
   const fileContent = [
     "import type { BlogPost } from './blogPostsPart1.js';",
     '',
-    '// Auto-generated at build time by the build sync script when Firebase is configured.',
+    '// Auto-generated at build time by the build sync script when server database credentials are configured.',
     '// Contains only published posts. Draft posts are never published automatically.',
     `export const GENERATED_CMS_POSTS: BlogPost[] = ${JSON.stringify(posts, null, 2)};`,
     '',
@@ -50,17 +50,17 @@ async function writeGeneratedFile(posts: BlogPost[]) {
 }
 
 async function syncCmsPosts() {
-  const res = await listPublishedPostsFromFirestore();
+  const res = await listFirestorePosts({ publishedOnly: true });
 
   if (!res.configured) {
-    console.log('sync-cms-posts: Firebase not configured; keeping built-in static posts only.');
+    console.log('sync-cms-posts: Firestore Admin credentials not configured; keeping built-in static posts only.');
     await writeGeneratedFile([]);
     return;
   }
 
   if (res.error) {
     console.warn(
-      `sync-cms-posts: Could not fetch published posts from Firebase (${res.error}). Continuing with built-in static posts.`
+      `sync-cms-posts: Could not fetch published posts (${res.error}). Continuing with built-in static posts.`
     );
     await writeGeneratedFile([]);
     return;
@@ -111,7 +111,7 @@ async function syncCmsPosts() {
     });
 
   await writeGeneratedFile(mapped);
-  console.log(`sync-cms-posts: Synced ${mapped.length} published Firebase post(s) for SSG.`);
+  console.log(`sync-cms-posts: Synced ${mapped.length} published Firestore post(s) for SSG.`);
 }
 
 syncCmsPosts().catch((err) => {

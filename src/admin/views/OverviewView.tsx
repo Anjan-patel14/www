@@ -1,25 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { User } from 'firebase/auth';
+import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { fetchOverview } from '../api';
 import { DailyLineChart, HorizontalBarChart } from '../components/Charts';
 import { DateRangeBar } from '../components/DateRangeBar';
-import {
-  subscribeFirestoreAnalytics,
-  subscribeFirestorePosts,
-  subscribeFirestoreRecentActivity,
-  type FirestoreActivityItem,
-  type FirestoreDailyStatRow,
-  type FirestoreToolStatRow,
-} from '../firebaseCms';
-import {
-  mergeDailyViews,
-  mergeToolUsageTotals,
-  mergeViewsByPage,
-} from '../realtimeMerge';
 import type {
   AdminNavSection,
-  AdminPostItem,
   DateRangeFilter,
   OverviewResponse,
 } from '../types';
@@ -28,11 +13,10 @@ interface OverviewViewProps {
   rangeFilter: DateRangeFilter;
   onChangeRange: (next: DateRangeFilter) => void;
   onNavigate: (section: AdminNavSection) => void;
-  firebaseUser: User | null;
 }
 
 const EMPTY_ANALYTICS_COPY =
-  'No analytics data yet. Data will appear after tracking is configured.';
+  'No analytics data recorded yet for the selected range.';
 
 function formatShortTimestamp(iso: string | null): string {
   if (!iso) return 'Unpublished';
@@ -51,15 +35,8 @@ export function OverviewView({
   rangeFilter,
   onChangeRange,
   onNavigate,
-  firebaseUser,
 }: OverviewViewProps) {
-  const [serverData, setServerData] = useState<OverviewResponse | null>(null);
-  const [fsPosts, setFsPosts] = useState<AdminPostItem[] | null>(null);
-  const [fsActivity, setFsActivity] = useState<FirestoreActivityItem[] | null>(null);
-  const [fsAnalytics, setFsAnalytics] = useState<{
-    dailyStats: FirestoreDailyStatRow[];
-    toolStats: FirestoreToolStatRow[];
-  } | null>(null);
+  const [data, setData] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,7 +46,7 @@ export function OverviewView({
       setError(null);
       try {
         const res = await fetchOverview(rangeFilter);
-        setServerData(res);
+        setData(res);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load dashboard overview.');
       } finally {
@@ -88,150 +65,6 @@ export function OverviewView({
     }, 30_000);
     return () => clearInterval(timer);
   }, [load]);
-
-  useEffect(() => {
-    if (!firebaseUser) {
-      setFsPosts(null);
-      setFsActivity(null);
-      setFsAnalytics(null);
-      return;
-    }
-
-    const unsubPosts = subscribeFirestorePosts(
-      (posts) => setFsPosts(posts),
-      (errMessage) => setError((prev) => prev || errMessage)
-    );
-    const unsubActivity = subscribeFirestoreRecentActivity(
-      10,
-      (items) => setFsActivity(items),
-      (errMessage) => setError((prev) => prev || errMessage)
-    );
-    const unsubAnalytics = subscribeFirestoreAnalytics(
-      rangeFilter.from,
-      rangeFilter.to,
-      (stats) => setFsAnalytics(stats),
-      (errMessage) => setError((prev) => prev || errMessage)
-    );
-
-    return () => {
-      unsubPosts();
-      unsubActivity();
-      unsubAnalytics();
-    };
-  }, [firebaseUser?.uid, rangeFilter.from, rangeFilter.to]);
-
-  const data = useMemo<OverviewResponse | null>(() => {
-    if (!serverData) return null;
-
-    let blogPostsPublished = serverData.metrics.blogPostsPublished;
-    let draftPosts = serverData.metrics.draftPosts;
-    let recentPublished = serverData.recentPublished;
-
-    if (fsPosts) {
-      const baselineSlugs = new Set(serverData.staticBaselineSlugs || []);
-      const fsSlugs = new Set(fsPosts.map((p) => p.slug));
-      const publishedFs = fsPosts.filter((p) => p.status === 'published');
-      const draftFs = fsPosts.filter((p) => p.status === 'draft');
-
-      const publishedSlugSet = new Set<string>([
-        ...[...baselineSlugs].filter((slug) => !fsSlugs.has(slug)),
-        ...publishedFs.map((p) => p.slug),
-      ]);
-      blogPostsPublished = publishedSlugSet.size;
-      draftPosts = draftFs.length;
-
-      const bySlug = new Map(
-        serverData.recentPublished
-          .filter((p) => baselineSlugs.has(p.slug) && !fsSlugs.has(p.slug))
-          .map((p) => [p.slug, p])
-      );
-      for (const p of publishedFs) {
-        bySlug.set(p.slug, {
-          id: p.id,
-          title: p.title,
-          slug: p.slug,
-          category: p.category,
-          publishedAt: p.published_at,
-          modifiedAt: p.modified_at,
-          wordCount: p.wordCount,
-        });
-      }
-      recentPublished = [...bySlug.values()]
-        .sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''))
-        .slice(0, 5);
-    }
-
-    const mergedActivity: OverviewResponse['recentActivity'] = [];
-    const seenActivity = new Set<string>();
-    const combinedRaw = [
-      ...(fsActivity || []).map((item, idx) => ({
-        id: -(idx + 1),
-        action: item.action,
-        entity_type: item.entityType,
-        entity_ref: item.entityRef,
-        summary: item.summary,
-        created_at: item.createdAt,
-      })),
-      ...serverData.recentActivity,
-    ].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-
-    for (const item of combinedRaw) {
-      const dedupeKey = `${item.action}|${item.summary}|${(item.created_at || '').slice(0, 16)}`;
-      if (!seenActivity.has(dedupeKey)) {
-        seenActivity.add(dedupeKey);
-        mergedActivity.push(item);
-      }
-      if (mergedActivity.length >= 10) break;
-    }
-
-    const fsDaily = fsAnalytics?.dailyStats || [];
-    const fsTools = fsAnalytics?.toolStats || [];
-    const dailyTraffic = mergeDailyViews(
-      serverData.dailyTraffic,
-      fsDaily,
-      rangeFilter.from,
-      rangeFilter.to
-    );
-    const toolUsage = mergeToolUsageTotals(serverData.toolUsage, fsTools);
-    const topPages = mergeViewsByPage(serverData.topPages, fsDaily).slice(0, 8);
-
-    const today = new Date().toISOString().slice(0, 10);
-    const last7 = new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10);
-    const last30 = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10);
-
-    const fsViewsTotal = fsDaily.reduce((s, r) => s + r.views, 0);
-    const fsViewsToday = fsDaily.filter((r) => r.date === today).reduce((s, r) => s + r.views, 0);
-    const fsViewsLast7 = fsDaily
-      .filter((r) => r.date >= last7 && r.date <= today)
-      .reduce((s, r) => s + r.views, 0);
-    const fsViewsLast30 = fsDaily
-      .filter((r) => r.date >= last30 && r.date <= today)
-      .reduce((s, r) => s + r.views, 0);
-    const fsRunsTotal = fsTools.reduce((s, r) => s + r.runs, 0);
-    const fsRunsToday = fsTools.filter((r) => r.date === today).reduce((s, r) => s + r.runs, 0);
-
-    return {
-      ...serverData,
-      databaseConfigured: serverData.databaseConfigured || Boolean(firebaseUser),
-      hasAnalyticsData: serverData.hasAnalyticsData || fsDaily.length > 0 || fsTools.length > 0,
-      metrics: {
-        ...serverData.metrics,
-        totalPageViews: serverData.metrics.totalPageViews + fsViewsTotal,
-        pageViewsToday: serverData.metrics.pageViewsToday + fsViewsToday,
-        pageViewsLast7Days: serverData.metrics.pageViewsLast7Days + fsViewsLast7,
-        pageViewsLast30Days: serverData.metrics.pageViewsLast30Days + fsViewsLast30,
-        totalPdfToolRuns: serverData.metrics.totalPdfToolRuns + fsRunsTotal,
-        toolRunsToday: serverData.metrics.toolRunsToday + fsRunsToday,
-        blogPostsPublished,
-        draftPosts,
-      },
-      dailyTraffic,
-      toolUsage,
-      topPages,
-      recentPublished,
-      recentActivity: mergedActivity,
-    };
-  }, [serverData, fsPosts, fsActivity, fsAnalytics, firebaseUser, rangeFilter.from, rangeFilter.to]);
 
   const metricCards = data
     ? [
@@ -278,26 +111,6 @@ export function OverviewView({
           className="rounded-xl bg-[#FDF2EA] border border-[#D96B27]/30 px-4 py-3 text-sm text-[#9A4212]"
         >
           {error}
-        </div>
-      )}
-
-      {data && !data.databaseConfigured && (
-        <div className="rounded-xl bg-white border border-[#E6E4DF] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold text-[#1F2421]">
-              {EMPTY_ANALYTICS_COPY}
-            </p>
-            <p className="text-xs text-[#5C635F] mt-0.5">
-              Connect Firebase Firestore and Upstash Redis to collect anonymous aggregate analytics and manage CMS drafts.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('settings')}
-            className="min-h-[38px] px-4 py-2 rounded-xl bg-[#2D6A4F] text-white text-xs font-semibold hover:bg-[#23533D] transition-colors whitespace-nowrap shrink-0"
-          >
-            Review setup status
-          </button>
         </div>
       )}
 
@@ -450,7 +263,7 @@ export function OverviewView({
             <h2 className="text-base font-semibold text-[#1F2421] mb-4">Recent dashboard activity</h2>
             {data.recentActivity.length === 0 ? (
               <p className="text-sm text-[#5C635F] py-6">
-                No recorded activity yet. Sign-ins and blog updates are logged once the database is connected.
+                No recorded activity yet.
               </p>
             ) : (
               <div className="divide-y divide-[#E6E4DF]">

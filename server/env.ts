@@ -1,55 +1,40 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import bundledFirebaseConfig from '../firebase-applet-config.json' with { type: 'json' };
-
-let ephemeralDevSessionSecret: string | null = null;
-
-export interface FirebaseAppletConfig {
+export interface FirebaseAdminEnvConfig {
   projectId: string;
-  appId: string;
-  apiKey: string;
-  authDomain: string;
-  firestoreDatabaseId: string;
-  storageBucket?: string;
-  messagingSenderId?: string;
+  clientEmail: string;
+  privateKey: string;
+  databaseId: string;
 }
 
 export interface ServerConfigStatus {
   adminPathConfigured: boolean;
   adminCredentialsConfigured: boolean;
-  firebaseLoginConfigured: boolean;
   sessionSecretConfigured: boolean;
   firebaseConfigured: boolean;
-  firebaseProjectId: string | null;
-  firebaseDatabaseId: string | null;
   redisConfigured: boolean;
   deployHookConfigured: boolean;
   analyticsFlagEnabled: boolean;
   isProduction: boolean;
-  rateLimiterBackend: 'upstash-redis' | 'memory-dev-only';
+  rateLimiterBackend: 'upstash-redis' | 'memory-fallback';
   sessionStoreBackend: 'upstash-redis' | 'signed-stateless-cookie';
 }
+
+const BCRYPT_HASH_PATTERN = /^\$2[aby]\$\d{2}\$.{53}$/;
+const ALPHANUMERIC_TOKEN_PATTERN = /^[A-Za-z0-9]+$/;
 
 export function isProductionRuntime(): boolean {
   return process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
 }
 
 export function getAdminPathToken(): string | null {
-  const envToken = (process.env.ADMIN_PATH_TOKEN || '').trim().replace(/^\/+|\/+$/g, '');
-  const token = envToken || 'ajn@325';
-  if (!token || token.length < 4) {
+  const token = (process.env.ADMIN_PATH_TOKEN || '').trim().replace(/^\/+|\/+$/g, '');
+  if (!token || token.length < 4 || token.length > 128) {
     return null;
   }
-  // Allow single-segment URL-safe tokens including @, ., -, _ (never slashes or whitespace)
-  if (!/^[A-Za-z0-9_@.-]+$/.test(token)) {
+  // Strictly alphanumeric only — no special characters, slashes, or whitespace
+  if (!ALPHANUMERIC_TOKEN_PATTERN.test(token)) {
     return null;
   }
   return token;
-}
-
-export function getAllowedAdminEmail(): string {
-  return (process.env.ADMIN_ALLOWED_EMAIL || 'anjanpatel324@gmail.com').trim().toLowerCase();
 }
 
 export function getAdminCredentials(): { username: string; passwordHash: string } | null {
@@ -58,67 +43,90 @@ export function getAdminCredentials(): { username: string; passwordHash: string 
   if (!username || !passwordHash) {
     return null;
   }
+  if (!BCRYPT_HASH_PATTERN.test(passwordHash)) {
+    return null;
+  }
   return { username, passwordHash };
 }
 
-export function getSessionSecret(): string {
+export function getSessionSecret(): string | null {
   const configured = (process.env.SESSION_SECRET || '').trim();
-  if (configured.length >= 32) {
-    return configured;
+  if (configured.length < 32) {
+    return null;
   }
-  if (!ephemeralDevSessionSecret) {
-    ephemeralDevSessionSecret = crypto
-      .createHash('sha256')
-      .update('ajn-pdf-default-production-session-secret-salt-2026-v3')
-      .digest('hex');
-  }
-  return ephemeralDevSessionSecret;
+  return configured;
 }
 
-export function getFirebaseAppletConfig(rootDir = process.cwd()): FirebaseAppletConfig | null {
-  const envProject = (process.env.FIREBASE_PROJECT_ID || '').trim();
-  const envApiKey = (process.env.FIREBASE_API_KEY || '').trim();
-  const envDbId = (process.env.FIREBASE_DATABASE_ID || '').trim();
+export function isAdminAuthConfigured(): boolean {
+  return Boolean(getAdminCredentials() && getSessionSecret());
+}
 
-  let fileConfig: Partial<FirebaseAppletConfig> = bundledFirebaseConfig as Partial<FirebaseAppletConfig>;
-  const candidates = [
-    path.join(rootDir, 'firebase-applet-config.json'),
-    path.join(process.cwd(), 'firebase-applet-config.json'),
-  ];
-  for (const filePath of candidates) {
+export function logMissingAdminAuthConfig(): void {
+  const missing: string[] = [];
+  const username = (process.env.ADMIN_USERNAME || '').trim();
+  const passwordHash = (process.env.ADMIN_PASSWORD_HASH || '').trim();
+  const sessionSecret = (process.env.SESSION_SECRET || '').trim();
+
+  if (!username) {
+    missing.push('ADMIN_USERNAME (missing)');
+  }
+  if (!passwordHash) {
+    missing.push('ADMIN_PASSWORD_HASH (missing)');
+  } else if (!BCRYPT_HASH_PATTERN.test(passwordHash)) {
+    missing.push('ADMIN_PASSWORD_HASH (must be a valid bcrypt hash)');
+  }
+  if (!sessionSecret) {
+    missing.push('SESSION_SECRET (missing)');
+  } else if (sessionSecret.length < 32) {
+    missing.push('SESSION_SECRET (must be at least 32 characters)');
+  }
+
+  if (missing.length > 0) {
+    console.error(`[AJN Admin] Authentication unavailable — invalid/missing server env: ${missing.join(', ')}`);
+  }
+}
+
+function normalizePrivateKey(raw: string): string {
+  const trimmed = raw.trim().replace(/^["']|["']$/g, '');
+  return trimmed.replace(/\\n/g, '\n');
+}
+
+export function getFirebaseAdminEnvConfig(): FirebaseAdminEnvConfig | null {
+  const databaseId = (process.env.FIREBASE_DATABASE_ID || '').trim() || '(default)';
+
+  const rawServiceAccountJson = (process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim();
+  if (rawServiceAccountJson) {
     try {
-      if (fs.existsSync(filePath)) {
-        fileConfig = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Partial<FirebaseAppletConfig>;
-        break;
+      const parsed = JSON.parse(rawServiceAccountJson) as {
+        project_id?: string;
+        client_email?: string;
+        private_key?: string;
+      };
+      const projectId = (process.env.FIREBASE_PROJECT_ID || parsed.project_id || '').trim();
+      const clientEmail = (parsed.client_email || '').trim();
+      const privateKey = parsed.private_key ? normalizePrivateKey(parsed.private_key) : '';
+      if (projectId && clientEmail && privateKey.includes('BEGIN PRIVATE KEY')) {
+        return { projectId, clientEmail, privateKey, databaseId };
       }
     } catch {
-      // ignore parse errors
+      console.error('[AJN Firestore] Failed to parse FIREBASE_SERVICE_ACCOUNT_JSON.');
     }
   }
 
-  const projectId = (fileConfig.projectId || '').trim() || envProject;
-  const apiKey = (fileConfig.apiKey || '').trim() || envApiKey;
-  const firestoreDatabaseId = (fileConfig.firestoreDatabaseId || '').trim() || envDbId || '(default)';
-  const appId = (fileConfig.appId || '').trim();
-  const authDomain = (fileConfig.authDomain || (projectId ? `${projectId}.firebaseapp.com` : '')).trim();
+  const projectId = (process.env.FIREBASE_PROJECT_ID || '').trim();
+  const clientEmail = (process.env.FIREBASE_CLIENT_EMAIL || '').trim();
+  const rawPrivateKey = (process.env.FIREBASE_PRIVATE_KEY || '').trim();
+  const privateKey = rawPrivateKey ? normalizePrivateKey(rawPrivateKey) : '';
 
-  if (
-    !projectId ||
-    !apiKey ||
-    projectId === 'remixed-project-id' ||
-    firestoreDatabaseId === 'remixed-firestore-database-id'
-  ) {
+  if (!projectId || !clientEmail || !privateKey || !privateKey.includes('BEGIN PRIVATE KEY')) {
     return null;
   }
 
   return {
     projectId,
-    appId,
-    apiKey,
-    authDomain,
-    firestoreDatabaseId,
-    storageBucket: fileConfig.storageBucket,
-    messagingSenderId: fileConfig.messagingSenderId,
+    clientEmail,
+    privateKey,
+    databaseId,
   };
 }
 
@@ -160,24 +168,18 @@ export function getVercelDeployHookUrl(): string | null {
 
 export function getServerConfigStatus(): ServerConfigStatus {
   const redisConfigured = Boolean(getUpstashRedisConfig());
-  const firebase = getFirebaseAppletConfig();
-  const backend: ServerConfigStatus['rateLimiterBackend'] = redisConfigured
-    ? 'upstash-redis'
-    : 'memory-dev-only';
+  const firebaseConfigured = Boolean(getFirebaseAdminEnvConfig());
 
   return {
     adminPathConfigured: Boolean(getAdminPathToken()),
     adminCredentialsConfigured: Boolean(getAdminCredentials()),
-    firebaseLoginConfigured: Boolean(firebase),
-    sessionSecretConfigured: Boolean((process.env.SESSION_SECRET || '').trim().length >= 32),
-    firebaseConfigured: Boolean(firebase),
-    firebaseProjectId: firebase?.projectId || null,
-    firebaseDatabaseId: firebase?.firestoreDatabaseId || null,
+    sessionSecretConfigured: Boolean(getSessionSecret()),
+    firebaseConfigured,
     redisConfigured,
     deployHookConfigured: Boolean(getVercelDeployHookUrl()),
     analyticsFlagEnabled: process.env.VITE_ANALYTICS_ENABLED === 'true',
     isProduction: isProductionRuntime(),
-    rateLimiterBackend: backend,
+    rateLimiterBackend: redisConfigured ? 'upstash-redis' : 'memory-fallback',
     sessionStoreBackend: redisConfigured ? 'upstash-redis' : 'signed-stateless-cookie',
   };
 }

@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import {
   handleAdminAnalytics,
   handleAdminDeployHook,
-  handleAdminFirebaseLogin,
   handleAdminLogin,
   handleAdminLogout,
   handleAdminOverview,
@@ -96,7 +95,7 @@ function asyncRoute(
       }
       res
         .status(500)
-        .set('X-Robots-Tag', 'noindex, nofollow, noarchive')
+        .set('X-Robots-Tag', 'noindex, nofollow')
         .set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
         .json({ error: 'Internal server error.' });
     });
@@ -112,9 +111,6 @@ app.all('/api/admin/session', asyncRoute(async (req, res) => {
 }));
 app.all('/api/admin/login', asyncRoute(async (req, res) => {
   sendExpressUnifiedRes(res, await handleAdminLogin(toExpressUnifiedReq(req)));
-}));
-app.all('/api/admin/firebase-login', asyncRoute(async (req, res) => {
-  sendExpressUnifiedRes(res, await handleAdminFirebaseLogin(toExpressUnifiedReq(req)));
 }));
 app.all('/api/admin/logout', asyncRoute(async (req, res) => {
   sendExpressUnifiedRes(res, await handleAdminLogout(toExpressUnifiedReq(req)));
@@ -243,7 +239,8 @@ async function startServer() {
       if (req.path.startsWith('/api/')) {
         return res
           .status(404)
-          .set('X-Robots-Tag', 'noindex, nofollow, noarchive')
+          .set('X-Robots-Tag', 'noindex, nofollow')
+          .set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
           .json({ error: 'Not found.' });
       }
       const gated = await handleGate(toExpressUnifiedReq(req), ROOT_DIR, false);

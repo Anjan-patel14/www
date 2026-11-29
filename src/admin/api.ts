@@ -86,14 +86,8 @@ async function apiFetch<T>(
 
   if (!res.ok) {
     const errObj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
-    const fallbackText =
-      !data && rawText && rawText.length < 180 && !rawText.trim().startsWith('<')
-        ? rawText.trim()
-        : '';
     const message =
-      typeof errObj.error === 'string'
-        ? errObj.error
-        : fallbackText || `Request failed (HTTP ${res.status})`;
+      typeof errObj.error === 'string' ? errObj.error : 'Request could not be completed.';
     const retryAfter =
       typeof errObj.retryAfterSeconds === 'number' ? errObj.retryAfterSeconds : undefined;
     throw new AdminApiError(message, res.status, data, retryAfter);
@@ -115,16 +109,6 @@ export async function loginAdmin(username: string, password: string): Promise<Se
   const data = await apiFetch<SessionState>('/api/admin/login', {
     method: 'POST',
     body: { username, password },
-    skipAuthRedirect: true,
-  });
-  setAdminCsrfToken(data.csrfToken || null);
-  return data;
-}
-
-export async function loginAdminWithFirebase(idToken: string): Promise<SessionState> {
-  const data = await apiFetch<SessionState>('/api/admin/firebase-login', {
-    method: 'POST',
-    body: { idToken },
     skipAuthRedirect: true,
   });
   setAdminCsrfToken(data.csrfToken || null);

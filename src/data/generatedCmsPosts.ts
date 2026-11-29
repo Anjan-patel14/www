@@ -1,5 +1,5 @@
 import type { BlogPost } from './blogPostsPart1.js';
 
-// Auto-generated at build time by scripts/sync-cms-posts.ts when CMS database is configured.
-// Contains only published posts synced from PostgreSQL. Never auto-publishes drafts.
+// Auto-generated at build time by the build sync script when server database credentials are configured.
+// Contains only published posts. Draft posts are never published automatically.
 export const GENERATED_CMS_POSTS: BlogPost[] = [];

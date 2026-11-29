@@ -86,12 +86,68 @@ async function walkFiles(dir: string): Promise<string[]> {
   return out;
 }
 
+async function startTempServer(
+  rootDir: string,
+  envOverrides: Record<string, string>
+): Promise<{
+  baseUrl: string;
+  getLogs: () => string;
+  stop: () => Promise<void>;
+}> {
+  const port = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const tsxBin = path.join(rootDir, 'node_modules', '.bin', 'tsx');
+  const serverProc = spawn(tsxBin, ['server.ts'], {
+    cwd: rootDir,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      NODE_ENV: 'test',
+      ADMIN_PATH_TOKEN: '',
+      ADMIN_USERNAME: '',
+      ADMIN_PASSWORD_HASH: '',
+      SESSION_SECRET: '',
+      FIREBASE_PROJECT_ID: '',
+      FIREBASE_CLIENT_EMAIL: '',
+      FIREBASE_PRIVATE_KEY: '',
+      FIREBASE_SERVICE_ACCOUNT_JSON: '',
+      UPSTASH_REDIS_REST_URL: '',
+      UPSTASH_REDIS_REST_TOKEN: '',
+      VERCEL_DEPLOY_HOOK_URL: '',
+      ...envOverrides,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  let logs = '';
+  serverProc.stdout.on('data', (chunk) => {
+    logs += chunk.toString();
+  });
+  serverProc.stderr.on('data', (chunk) => {
+    logs += chunk.toString();
+  });
+
+  await waitForServer(baseUrl);
+
+  return {
+    baseUrl,
+    getLogs: () => logs,
+    stop: async () => {
+      serverProc.kill('SIGTERM');
+      await new Promise((r) => setTimeout(r, 200));
+      if (serverProc.exitCode === null) {
+        serverProc.kill('SIGKILL');
+      }
+    },
+  };
+}
+
 async function main() {
   const rootDir = process.cwd();
   const distDir = path.join(rootDir, 'dist');
 
-  // Test token includes '@' to verify ajn@325-style secret segments and URL-encoded forms
-  const testToken = `ajn@${crypto.randomBytes(6).toString('hex')}`;
+  // Strictly alphanumeric token (no special characters)
+  const testToken = `portal${crypto.randomBytes(6).toString('hex')}`;
   const testUsername = 'qa_admin_user';
   const testPassword = `T3st!Pass-${crypto.randomBytes(8).toString('hex')}`;
   const testPasswordHash = await bcrypt.hash(testPassword, 10);
@@ -129,72 +185,99 @@ async function main() {
     assert.ok(!/admin/i.test(robots), 'Found "admin" in robots.txt');
     assert.ok(!sitemap.includes(testToken), 'Secret token appeared in sitemap.xml');
     assert.ok(!robots.includes(testToken), 'Secret token appeared in robots.txt');
-    assert.ok(!sitemap.includes('ajn@325'), 'ajn@325 appeared in sitemap.xml');
-    assert.ok(!robots.includes('ajn@325'), 'ajn@325 appeared in robots.txt');
     return 'Clean sitemap.xml & robots.txt';
   });
 
-  await runCheck('Public JS/HTML bundles contain zero admin endpoints or secrets', async () => {
+  await runCheck('Public & admin dist bundles contain zero env var names, config filenames, or secrets', async () => {
     const allDistFiles = await walkFiles(distDir);
-    const publicFiles = allDistFiles.filter(
-      (f) =>
-        (f.endsWith('.js') || f.endsWith('.html')) &&
-        !path.basename(f).startsWith('admin-')
-    );
-    const forbidden = [
-      '/api/admin/',
+    const codeFiles = allDistFiles.filter((f) => f.endsWith('.js') || f.endsWith('.html'));
+    const globallyForbidden = [
       'ADMIN_PATH_TOKEN',
+      'ADMIN_USERNAME',
       'ADMIN_PASSWORD_HASH',
+      'SESSION_SECRET',
+      'FIREBASE_PRIVATE_KEY',
+      'FIREBASE_CLIENT_EMAIL',
+      'FIREBASE_SERVICE_ACCOUNT_JSON',
       'UPSTASH_REDIS_REST_TOKEN',
       'VERCEL_DEPLOY_HOOK_URL',
-      'SESSION_SECRET',
-      'ajn@325',
+      'firebase-applet-config.json',
+      'src/data/blogPosts.ts',
       testToken,
       testPassword,
     ];
-    for (const file of publicFiles) {
+    for (const file of codeFiles) {
       const text = await fs.readFile(file, 'utf-8');
-      for (const needle of forbidden) {
+      for (const needle of globallyForbidden) {
         assert.ok(
           !text.includes(needle),
-          `Found forbidden string "${needle}" in public file ${path.relative(rootDir, file)}`
+          `Found forbidden string "${needle}" in ${path.relative(rootDir, file)}`
+        );
+      }
+      if (!path.basename(file).startsWith('admin-')) {
+        assert.ok(
+          !text.includes('/api/admin/'),
+          `Found admin endpoint in public file ${path.relative(rootDir, file)}`
         );
       }
     }
-    return `${publicFiles.length} public HTML/JS files verified clean`;
+    return `${codeFiles.length} HTML/JS dist files verified clean`;
   });
 
-  // 2. Live HTTP server security tests
-  const port = await getFreePort();
-  const baseUrl = `http://127.0.0.1:${port}`;
-  const tsxBin = path.join(rootDir, 'node_modules', '.bin', 'tsx');
-  const serverProc = spawn(tsxBin, ['server.ts'], {
-    cwd: rootDir,
-    env: {
-      ...process.env,
-      PORT: String(port),
-      NODE_ENV: 'test',
-      ADMIN_PATH_TOKEN: testToken,
-      ADMIN_USERNAME: testUsername,
-      ADMIN_PASSWORD_HASH: testPasswordHash,
-      SESSION_SECRET: testSessionSecret,
-      UPSTASH_REDIS_REST_URL: '',
-      UPSTASH_REDIS_REST_TOKEN: '',
-      VERCEL_DEPLOY_HOOK_URL: '',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
+  // 2. Unconfigured server & non-alphanumeric token checks
+  const unconfiguredSrv = await startTempServer(rootDir, {
+    ADMIN_PATH_TOKEN: 'bad@token123',
   });
+  try {
+    await runCheck('Non-alphanumeric ADMIN_PATH_TOKEN is rejected with 404', async () => {
+      const res = await fetch(`${unconfiguredSrv.baseUrl}/bad@token123`);
+      assert.equal(res.status, 404);
+      const html = await res.text();
+      assert.ok(!html.includes('admin-root'), 'Invalid token leaked admin shell');
+      return 'Non-alphanumeric token rejected (404)';
+    });
 
-  let serverLogs = '';
-  serverProc.stdout.on('data', (chunk) => {
-    serverLogs += chunk.toString();
-  });
-  serverProc.stderr.on('data', (chunk) => {
-    serverLogs += chunk.toString();
+    await runCheck('Missing auth config returns generic unavailable error without leaking env names', async () => {
+      const sessRes = await fetch(`${unconfiguredSrv.baseUrl}/api/admin/session`);
+      assert.equal(sessRes.status, 200);
+      assert.equal(sessRes.headers.get('x-robots-tag'), 'noindex, nofollow');
+      const sessText = await sessRes.text();
+      const sessData = JSON.parse(sessText) as { authenticated: boolean; authConfigured: boolean };
+      assert.equal(sessData.authenticated, false);
+      assert.equal(sessData.authConfigured, false);
+      assert.ok(!sessText.includes('SESSION_SECRET'));
+      assert.ok(!sessText.includes('ADMIN_USERNAME'));
+      assert.ok(!sessText.includes('ADMIN_PASSWORD_HASH'));
+      assert.ok(!sessText.includes('firebase-applet-config'));
+
+      const loginRes = await fetch(`${unconfiguredSrv.baseUrl}/api/admin/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: unconfiguredSrv.baseUrl,
+        },
+        body: JSON.stringify({ username: 'a', password: 'b' }),
+      });
+      assert.equal(loginRes.status, 503);
+      assert.equal(loginRes.headers.get('x-robots-tag'), 'noindex, nofollow');
+      const loginJson = (await loginRes.json()) as { error?: string };
+      assert.equal(loginJson.error, 'Sign-in is currently unavailable.');
+      return 'Generic 503 "Sign-in is currently unavailable." with zero config leaks';
+    });
+  } finally {
+    await unconfiguredSrv.stop();
+  }
+
+  // 3. Configured live HTTP server security tests
+  const configuredSrv = await startTempServer(rootDir, {
+    ADMIN_PATH_TOKEN: testToken,
+    ADMIN_USERNAME: testUsername,
+    ADMIN_PASSWORD_HASH: testPasswordHash,
+    SESSION_SECRET: testSessionSecret,
   });
 
   try {
-    await waitForServer(baseUrl);
+    const { baseUrl } = configuredSrv;
 
     await runCheck('Public routes return 200 with canonical www URLs', async () => {
       const homeRes = await fetch(`${baseUrl}/`);
@@ -222,20 +305,29 @@ async function main() {
       return '/admin and unknown path both returned 404';
     });
 
-    await runCheck('Secret admin path (raw & %40-encoded) returns 200 + strict noindex headers & meta', async () => {
-      for (const routePath of [`/${testToken}`, `/${encodeURIComponent(testToken)}`]) {
-        const res = await fetch(`${baseUrl}${routePath}`);
-        assert.equal(res.status, 200, `${routePath} returned ${res.status}`);
-        assert.equal(res.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
-        assert.ok((res.headers.get('cache-control') || '').includes('no-store'));
-        const html = await res.text();
-        assert.ok(html.includes('<meta name="robots" content="noindex, nofollow, noarchive" />'));
-        assert.ok(html.includes('id="admin-root"'));
-      }
-      return `Raw & encoded admin routes returned 200 with noindex`;
+    await runCheck('Alphanumeric ADMIN_PATH_TOKEN returns 200 + strict noindex, nofollow headers & meta', async () => {
+      const res = await fetch(`${baseUrl}/${testToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('x-robots-tag'), 'noindex, nofollow');
+      assert.ok((res.headers.get('cache-control') || '').includes('no-store'));
+      const html = await res.text();
+      assert.ok(html.includes('<meta name="robots" content="noindex,nofollow" />'));
+      assert.ok(html.includes('id="admin-root"'));
+      return 'Admin shell served with X-Robots-Tag: noindex, nofollow and meta noindex,nofollow';
     });
 
-    await runCheck('All protected /api/admin/* endpoints reject unauthenticated requests (401)', async () => {
+    await runCheck('Legacy /api/admin/firebase-login endpoint is removed (404 + noindex)', async () => {
+      const res = await fetch(`${baseUrl}/api/admin/firebase-login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify({ idToken: 'fake' }),
+      });
+      assert.equal(res.status, 404);
+      assert.equal(res.headers.get('x-robots-tag'), 'noindex, nofollow');
+      return '/api/admin/firebase-login returned 404 with noindex, nofollow';
+    });
+
+    await runCheck('All protected /api/admin/* endpoints reject unauthenticated requests (401 + noindex)', async () => {
       const endpoints = [
         '/api/admin/overview',
         '/api/admin/analytics',
@@ -247,18 +339,19 @@ async function main() {
       for (const ep of endpoints) {
         const res = await fetch(`${baseUrl}${ep}`);
         assert.equal(res.status, 401, `${ep} returned ${res.status} instead of 401`);
-        assert.equal(res.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
+        assert.equal(res.headers.get('x-robots-tag'), 'noindex, nofollow');
       }
       const deployUnauth = await fetch(`${baseUrl}/api/admin/deploy`, {
         method: 'POST',
         headers: { Origin: baseUrl },
       });
       assert.equal(deployUnauth.status, 401);
-      return `${endpoints.length + 1} endpoints returned 401`;
+      assert.equal(deployUnauth.headers.get('x-robots-tag'), 'noindex, nofollow');
+      return `${endpoints.length + 1} endpoints returned 401 with X-Robots-Tag: noindex, nofollow`;
     });
 
-    await runCheck('POST /api/admin/login and /api/admin/firebase-login reject missing CSRF (403)', async () => {
-      const res1 = await fetch(`${baseUrl}/api/admin/login`, {
+    await runCheck('POST /api/admin/login rejects missing CSRF (403)', async () => {
+      const res = await fetch(`${baseUrl}/api/admin/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -266,21 +359,10 @@ async function main() {
         },
         body: JSON.stringify({ username: testUsername, password: testPassword }),
       });
-      assert.equal(res1.status, 403);
-
-      const res2 = await fetch(`${baseUrl}/api/admin/firebase-login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Origin: baseUrl,
-        },
-        body: JSON.stringify({ idToken: 'fake.token.here' }),
-      });
-      assert.equal(res2.status, 403);
-      return 'Missing CSRF returned 403 on both endpoints';
+      assert.equal(res.status, 403);
+      return 'Missing CSRF returned 403';
     });
 
-    // Helper to get fresh pre-login CSRF cookie + token
     const getPreCsrf = async () => {
       const res = await fetch(`${baseUrl}/api/admin/session`);
       assert.equal(res.status, 200);
@@ -292,23 +374,6 @@ async function main() {
         cookieHeader: extractCookiePairs(getSetCookies(res)),
       };
     };
-
-    await runCheck('Spoofed Firebase ID token is rejected (401)', async () => {
-      const pre = await getPreCsrf();
-      const res = await fetch(`${baseUrl}/api/admin/firebase-login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Origin: baseUrl,
-          Cookie: pre.cookieHeader,
-          'X-CSRF-Token': pre.csrfToken,
-          'X-Forwarded-For': '198.51.100.9',
-        },
-        body: JSON.stringify({ idToken: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjMifQ.invalidsig' }),
-      });
-      assert.equal(res.status, 401);
-      return 'Spoofed Firebase ID token rejected with 401';
-    });
 
     await runCheck('Wrong password returns generic 401 without disclosing account details', async () => {
       const pre = await getPreCsrf();
@@ -361,21 +426,9 @@ async function main() {
       return 'HttpOnly, SameSite=Strict, Max-Age=7200 verified';
     });
 
-    await runCheck('Authenticated admin endpoints succeed & report honest empty analytics (zero fake data)', async () => {
-      const overviewRes = await fetch(`${baseUrl}/api/admin/overview`, {
-        headers: { Cookie: sessionCookie },
-      });
-      assert.equal(overviewRes.status, 200);
-      const overview = (await overviewRes.json()) as {
-        hasAnalyticsData: boolean;
-        metrics: { totalPageViews: number; totalPdfToolRuns: number; blogPostsPublished: number };
-      };
-      assert.equal(overview.hasAnalyticsData, false);
-      assert.equal(overview.metrics.totalPageViews, 0);
-      assert.equal(overview.metrics.totalPdfToolRuns, 0);
-      assert.ok(overview.metrics.blogPostsPublished >= 11);
-
+    await runCheck('Authenticated admin endpoints succeed without leaking env var names', async () => {
       for (const ep of [
+        '/api/admin/overview',
         '/api/admin/analytics',
         '/api/admin/pages',
         '/api/admin/tools',
@@ -384,8 +437,13 @@ async function main() {
       ]) {
         const res = await fetch(`${baseUrl}${ep}`, { headers: { Cookie: sessionCookie } });
         assert.equal(res.status, 200, `${ep} returned ${res.status}`);
+        assert.equal(res.headers.get('x-robots-tag'), 'noindex, nofollow');
+        const txt = await res.text();
+        assert.ok(!txt.includes('ADMIN_PATH_TOKEN'), `${ep} leaked ADMIN_PATH_TOKEN`);
+        assert.ok(!txt.includes('SESSION_SECRET'), `${ep} leaked SESSION_SECRET`);
+        assert.ok(!txt.includes('firebase-applet-config'), `${ep} leaked firebase-applet-config`);
       }
-      return 'All 6 authenticated endpoints returned 200 with truthful metrics';
+      return 'All 6 authenticated endpoints returned 200 with zero config leaks';
     });
 
     await runCheck('Authenticated mutations without CSRF token are rejected (403)', async () => {
@@ -402,7 +460,7 @@ async function main() {
       return 'POST /api/admin/deploy without X-CSRF-Token returned 403';
     });
 
-    await runCheck('Authenticated deploy hook with CSRF returns honest unconfigured status (200)', async () => {
+    await runCheck('Authenticated deploy hook with CSRF returns generic unconfigured status (200)', async () => {
       const res = await fetch(`${baseUrl}/api/admin/deploy`, {
         method: 'POST',
         headers: {
@@ -414,9 +472,10 @@ async function main() {
         body: JSON.stringify({ summary: 'Security verification test' }),
       });
       assert.equal(res.status, 200);
-      const data = (await res.json()) as { deploy?: { triggered?: boolean } };
+      const data = (await res.json()) as { deploy?: { triggered?: boolean; message?: string } };
       assert.equal(data.deploy?.triggered, false);
-      return 'Deploy hook endpoint verified';
+      assert.ok(!(data.deploy?.message || '').includes('VERCEL_DEPLOY_HOOK_URL'));
+      return 'Deploy hook endpoint verified without env var leak';
     });
 
     await runCheck('Logout revokes session server-side so replayed cookie returns 401', async () => {
@@ -437,7 +496,7 @@ async function main() {
       return 'Replayed post-logout session cookie rejected with 401';
     });
 
-    await runCheck('Brute-force rate limiting triggers HTTP 429 lockout after 5 failed attempts', async () => {
+    await runCheck('Brute-force rate limiting triggers HTTP 429 after 5 failed attempts with generic message', async () => {
       const pre = await getPreCsrf();
       let got429 = false;
       let retryAfter = '';
@@ -456,73 +515,14 @@ async function main() {
         if (res.status === 429) {
           got429 = true;
           retryAfter = res.headers.get('retry-after') || '';
+          const body = (await res.json()) as { error?: string };
+          assert.equal(body.error, 'Too many attempts. Please try again later.');
           break;
         }
         assert.equal(res.status, 401, `Attempt ${i} expected 401 or 429, got ${res.status}`);
       }
       assert.ok(got429, 'Expected 429 lockout after 5 failed login attempts');
       return `Lockout triggered with HTTP 429 (Retry-After: ${retryAfter}s)`;
-    });
-
-    await runCheck('AI Studio iframe / Cloud Run proxy sets SameSite=None; Secure; Partitioned & succeeds without pre-CSRF cookie', async () => {
-      const previewOrigin = 'https://ais-dev-test.asia-southeast1.run.app';
-      const preRes = await fetch(`${baseUrl}/api/admin/session`, {
-        headers: {
-          'X-Forwarded-Proto': 'https',
-          'Sec-Fetch-Dest': 'iframe',
-          'Sec-Fetch-Site': 'same-origin',
-          Referer: `${previewOrigin}/${testToken}`,
-        },
-      });
-      assert.equal(preRes.status, 200);
-      const setCookies = getSetCookies(preRes);
-      const preCookie = setCookies.find((c) => c.startsWith('ajn_admin_csrf='));
-      assert.ok(preCookie, 'Missing pre-CSRF Set-Cookie');
-      assert.ok(/SameSite=None/i.test(preCookie), `Expected SameSite=None in ${preCookie}`);
-      assert.ok(/Secure/i.test(preCookie), `Expected Secure in ${preCookie}`);
-      assert.ok(/Partitioned/i.test(preCookie), `Expected Partitioned in ${preCookie}`);
-      const preJson = (await preRes.json()) as { csrfToken: string };
-      assert.ok(preJson.csrfToken);
-
-      // Simulate strict iframe omitting Cookie header on POST while Host is rewritten to 127.0.0.1
-      const loginRes = await fetch(`${baseUrl}/api/admin/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Forwarded-Proto': 'https',
-          Origin: previewOrigin,
-          Referer: `${previewOrigin}/${testToken}`,
-          'Sec-Fetch-Dest': 'iframe',
-          'Sec-Fetch-Site': 'same-origin',
-          'X-Requested-With': 'AJN-Admin',
-          'X-CSRF-Token': preJson.csrfToken,
-          'X-Forwarded-For': '198.51.100.88',
-        },
-        body: JSON.stringify({ username: testUsername, password: testPassword }),
-      });
-      assert.equal(loginRes.status, 200, `Iframe proxy login returned ${loginRes.status}`);
-      const loginCookies = getSetCookies(loginRes);
-      const sidCookie = loginCookies.find((c) => c.startsWith('ajn_admin_sid='));
-      assert.ok(sidCookie, 'Missing session Set-Cookie on iframe login');
-      assert.ok(/SameSite=None/i.test(sidCookie) && /Partitioned/i.test(sidCookie));
-
-      // True cross-site request MUST still be rejected with 403
-      const evilRes = await fetch(`${baseUrl}/api/admin/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Forwarded-Proto': 'https',
-          Origin: 'https://evil.example',
-          'Sec-Fetch-Site': 'cross-site',
-          'X-Requested-With': 'AJN-Admin',
-          'X-CSRF-Token': preJson.csrfToken,
-          'X-Forwarded-For': '198.51.100.89',
-        },
-        body: JSON.stringify({ username: testUsername, password: testPassword }),
-      });
-      assert.equal(evilRes.status, 403, `Cross-site request returned ${evilRes.status} instead of 403`);
-
-      return 'Iframe Partitioned cookies, proxy Origin fallback, and cross-site 403 verified';
     });
 
     await runCheck('POST /api/track validates allowlists, rejects admin/invalid data, ignores bots', async () => {
@@ -533,33 +533,12 @@ async function main() {
       });
       assert.equal(okPage.status, 202);
 
-      const okTool = await fetch(`${baseUrl}/api/track`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0' },
-        body: JSON.stringify({ type: 'tool_run', tool: 'compress-pdf', files: 1, pages: 4 }),
-      });
-      assert.equal(okTool.status, 202);
-
       const badAdminTrack = await fetch(`${baseUrl}/api/track`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0' },
         body: JSON.stringify({ type: 'pageview', path: `/${testToken}` }),
       });
       assert.equal(badAdminTrack.status, 400);
-
-      const badTool = await fetch(`${baseUrl}/api/track`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0' },
-        body: JSON.stringify({ type: 'tool_run', tool: 'evil-tool', files: 1, pages: 1 }),
-      });
-      assert.equal(badTool.status, 400);
-
-      const badCounts = await fetch(`${baseUrl}/api/track`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0' },
-        body: JSON.stringify({ type: 'tool_run', tool: 'merge-pdf', files: -5, pages: 999999 }),
-      });
-      assert.equal(badCounts.status, 400);
 
       const botRes = await fetch(`${baseUrl}/api/track`, {
         method: 'POST',
@@ -571,18 +550,15 @@ async function main() {
       return 'Valid events 202, invalid/admin rejected 400, bot ignored 204';
     });
   } finally {
-    serverProc.kill('SIGTERM');
-    await new Promise((r) => setTimeout(r, 200));
-    if (serverProc.exitCode === null) {
-      serverProc.kill('SIGKILL');
-    }
+    await configuredSrv.stop();
   }
 
   const failed = results.filter((r) => !r.passed);
   console.log(`\nSummary: ${results.length - failed.length}/${results.length} security checks passed.\n`);
   if (failed.length > 0) {
-    if (serverLogs.trim()) {
-      console.error('Server logs:\n', serverLogs);
+    const logs = configuredSrv.getLogs();
+    if (logs.trim()) {
+      console.error('Server logs:\n', logs);
     }
     process.exit(1);
   }

@@ -12,15 +12,30 @@ import {
   validateTrackPayload,
 } from './analyticsService.js';
 import {
+  createCmsPost,
+  deleteCmsPost,
   listAllCmsPosts,
   listRecentActivity,
   logAdminActivity,
   triggerVercelDeployHook,
+  updateCmsPost,
+  type CmsMutationPayload,
 } from './blogService.js';
 import { verifyAdminCredentials } from './crypto.js';
-import { getAdminCredentials, getServerConfigStatus, getSessionSecret } from './env.js';
-import { checkFirestoreConnectivity, verifyFirebaseAdminIdToken } from './firebaseVerify.js';
-import { checkLoginRateLimit, checkTrackRateLimit, clearLoginRateLimit, recordFailedLoginAttempt } from './rateLimit.js';
+import {
+  getAdminCredentials,
+  getServerConfigStatus,
+  getSessionSecret,
+  isAdminAuthConfigured,
+  logMissingAdminAuthConfig,
+} from './env.js';
+import { checkFirestoreAdminConnectivity } from './firestoreAdmin.js';
+import {
+  checkLoginRateLimit,
+  checkTrackRateLimit,
+  clearLoginRateLimit,
+  recordFailedLoginAttempt,
+} from './rateLimit.js';
 import {
   PRE_CSRF_COOKIE_NAME,
   SESSION_COOKIE_NAME,
@@ -54,11 +69,15 @@ export interface UnifiedResponse {
   html?: string;
 }
 
-const ADMIN_NOINDEX_HEADERS = {
-  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+export const ADMIN_NOINDEX_HEADERS = {
+  'X-Robots-Tag': 'noindex, nofollow',
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
   Pragma: 'no-cache',
 };
+
+const GENERIC_AUTH_UNAVAILABLE_MESSAGE = 'Sign-in is currently unavailable.';
+const GENERIC_RATE_LIMIT_MESSAGE = 'Too many attempts. Please try again later.';
+const GENERIC_INVALID_CREDENTIALS_MESSAGE = 'Invalid credentials.';
 
 function getHeader(headers: Record<string, string | string[] | undefined>, name: string): string | undefined {
   const val = headers[name] ?? headers[name.toLowerCase()];
@@ -67,12 +86,18 @@ function getHeader(headers: Record<string, string | string[] | undefined>, name:
 }
 
 function getClientIdentifier(req: UnifiedRequest): string {
+  const vercelForwarded = getHeader(req.headers, 'x-vercel-forwarded-for');
+  if (vercelForwarded) {
+    return vercelForwarded.split(',')[0].trim();
+  }
+  const realIp = getHeader(req.headers, 'x-real-ip');
+  if (realIp) {
+    return realIp.trim();
+  }
   const forwarded = getHeader(req.headers, 'x-forwarded-for');
   if (forwarded) {
     return forwarded.split(',')[0].trim();
   }
-  const realIp = getHeader(req.headers, 'x-real-ip');
-  if (realIp) return realIp.trim();
   return req.remoteAddress || 'unknown';
 }
 
@@ -140,7 +165,7 @@ async function requireAuthenticatedAdmin(
   }
   if (requireCsrf && !verifySessionCsrf(session, req.headers)) {
     return {
-      errorResponse: jsonResponse(403, { error: 'Invalid or missing CSRF token.' }),
+      errorResponse: jsonResponse(403, { error: 'Invalid or missing security token.' }),
     };
   }
   return { session };
@@ -175,7 +200,7 @@ export async function handleGate(
     headers: {
       'Cache-Control': 'no-cache, no-store, must-revalidate',
       'Content-Type': 'text/html; charset=utf-8',
-      'X-Robots-Tag': 'noindex',
+      'X-Robots-Tag': 'noindex, nofollow',
     },
     html: readPublic404Html(rootDir),
   };
@@ -218,8 +243,12 @@ export async function handleAdminSession(req: UnifiedRequest): Promise<UnifiedRe
   }
 
   const secure = isSecureRequest(req.headers);
+  const authConfigured = isAdminAuthConfigured();
+  if (!authConfigured) {
+    logMissingAdminAuthConfig();
+  }
+
   const session = await verifyAdminSession(getHeader(req.headers, 'cookie'));
-  const configStatus = getServerConfigStatus();
 
   if (session) {
     return jsonResponse(200, {
@@ -228,27 +257,17 @@ export async function handleAdminSession(req: UnifiedRequest): Promise<UnifiedRe
       authMethod: session.authMethod,
       expiresAt: new Date(session.exp * 1000).toISOString(),
       csrfToken: session.csrfToken,
-      authConfigured:
-        (configStatus.adminCredentialsConfigured || configStatus.firebaseLoginConfigured) &&
-        Boolean(getSessionSecret()),
-      passwordAuthConfigured: configStatus.adminCredentialsConfigured,
-      firebaseAuthConfigured: configStatus.firebaseLoginConfigured,
-      sessionSecretConfigured: Boolean(getSessionSecret()),
+      authConfigured,
     });
   }
 
-  const preCsrf = issuePreLoginCsrf(secure, req.headers);
+  const preCsrf = authConfigured ? issuePreLoginCsrf(secure, req.headers) : null;
   return jsonResponse(
     200,
     {
       authenticated: false,
       csrfToken: preCsrf?.csrfToken || null,
-      authConfigured:
-        (configStatus.adminCredentialsConfigured || configStatus.firebaseLoginConfigured) &&
-        Boolean(getSessionSecret()),
-      passwordAuthConfigured: configStatus.adminCredentialsConfigured,
-      firebaseAuthConfigured: configStatus.firebaseLoginConfigured,
-      sessionSecretConfigured: Boolean(getSessionSecret()),
+      authConfigured,
     },
     preCsrf ? { 'Set-Cookie': preCsrf.setCookie } : {}
   );
@@ -263,16 +282,17 @@ export async function handleAdminLogin(req: UnifiedRequest): Promise<UnifiedResp
     return jsonResponse(403, { error: 'Cross-origin request rejected.' });
   }
 
+  const creds = getAdminCredentials();
+  if (!creds || !getSessionSecret()) {
+    logMissingAdminAuthConfig();
+    return jsonResponse(503, {
+      error: GENERIC_AUTH_UNAVAILABLE_MESSAGE,
+    });
+  }
+
   const csrfHeader = getHeader(req.headers, 'x-csrf-token');
   if (!verifyPreLoginCsrf(getHeader(req.headers, 'cookie'), csrfHeader, req.headers)) {
     return jsonResponse(403, { error: 'Invalid or expired security token. Reload and try again.' });
-  }
-
-  const creds = getAdminCredentials();
-  if (!creds || !getSessionSecret()) {
-    return jsonResponse(503, {
-      error: 'Password login is not configured on this server. Use Google Sign-In or set ADMIN_USERNAME and ADMIN_PASSWORD_HASH.',
-    });
   }
 
   const clientId = getClientIdentifier(req);
@@ -281,7 +301,7 @@ export async function handleAdminLogin(req: UnifiedRequest): Promise<UnifiedResp
     return jsonResponse(
       429,
       {
-        error: 'Too many login attempts. Please wait before trying again.',
+        error: GENERIC_RATE_LIMIT_MESSAGE,
         retryAfterSeconds: limitCheck.retryAfterSeconds,
       },
       { 'Retry-After': String(limitCheck.retryAfterSeconds) }
@@ -293,8 +313,18 @@ export async function handleAdminLogin(req: UnifiedRequest): Promise<UnifiedResp
   const password = typeof body?.password === 'string' ? body.password : '';
 
   if (!username || !password || username.length > 120 || password.length > 256) {
-    await recordFailedLoginAttempt(clientId);
-    return jsonResponse(401, { error: 'Invalid credentials.' });
+    const nextLimit = await recordFailedLoginAttempt(clientId);
+    if (!nextLimit.allowed) {
+      return jsonResponse(
+        429,
+        {
+          error: GENERIC_RATE_LIMIT_MESSAGE,
+          retryAfterSeconds: nextLimit.retryAfterSeconds,
+        },
+        { 'Retry-After': String(nextLimit.retryAfterSeconds) }
+      );
+    }
+    return jsonResponse(401, { error: GENERIC_INVALID_CREDENTIALS_MESSAGE });
   }
 
   const valid = await verifyAdminCredentials(username, password, creds.username, creds.passwordHash);
@@ -304,23 +334,24 @@ export async function handleAdminLogin(req: UnifiedRequest): Promise<UnifiedResp
       return jsonResponse(
         429,
         {
-          error: 'Too many login attempts. Please wait 15 minutes before trying again.',
+          error: GENERIC_RATE_LIMIT_MESSAGE,
           retryAfterSeconds: nextLimit.retryAfterSeconds,
         },
         { 'Retry-After': String(nextLimit.retryAfterSeconds) }
       );
     }
-    return jsonResponse(401, { error: 'Invalid credentials.' });
+    return jsonResponse(401, { error: GENERIC_INVALID_CREDENTIALS_MESSAGE });
   }
 
   await clearLoginRateLimit(clientId);
   const secure = isSecureRequest(req.headers);
-  const created = await createAdminSession(creds.username, secure, 'password', req.headers);
+  const created = await createAdminSession(creds.username, secure, req.headers);
   if (!created) {
-    return jsonResponse(503, { error: 'Could not establish admin session.' });
+    logMissingAdminAuthConfig();
+    return jsonResponse(503, { error: GENERIC_AUTH_UNAVAILABLE_MESSAGE });
   }
 
-  await logAdminActivity('admin_login', 'session', null, 'Admin signed in');
+  await logAdminActivity('admin_login', 'session', null, 'Admin signed in', creds.username);
 
   return jsonResponse(
     200,
@@ -328,77 +359,6 @@ export async function handleAdminLogin(req: UnifiedRequest): Promise<UnifiedResp
       authenticated: true,
       username: created.session.username,
       authMethod: 'password',
-      expiresAt: new Date(created.session.exp * 1000).toISOString(),
-      csrfToken: created.session.csrfToken,
-    },
-    {
-      'Set-Cookie': [
-        created.setCookie,
-        buildExpiredCookieHeader(PRE_CSRF_COOKIE_NAME, secure, req.headers),
-      ],
-    }
-  );
-}
-
-export async function handleAdminFirebaseLogin(req: UnifiedRequest): Promise<UnifiedResponse> {
-  if (req.method !== 'POST') {
-    return jsonResponse(405, { error: 'Method not allowed.' });
-  }
-
-  if (!verifySameOrigin(req.headers)) {
-    return jsonResponse(403, { error: 'Cross-origin request rejected.' });
-  }
-
-  const csrfHeader = getHeader(req.headers, 'x-csrf-token');
-  if (!verifyPreLoginCsrf(getHeader(req.headers, 'cookie'), csrfHeader, req.headers)) {
-    return jsonResponse(403, { error: 'Invalid or expired security token. Reload and try again.' });
-  }
-
-  if (!getSessionSecret()) {
-    return jsonResponse(503, { error: 'Server session secret is not configured.' });
-  }
-
-  const clientId = getClientIdentifier(req);
-  const limitCheck = await checkLoginRateLimit(clientId);
-  if (!limitCheck.allowed) {
-    return jsonResponse(
-      429,
-      {
-        error: 'Too many login attempts. Please wait before trying again.',
-        retryAfterSeconds: limitCheck.retryAfterSeconds,
-      },
-      { 'Retry-After': String(limitCheck.retryAfterSeconds) }
-    );
-  }
-
-  const body = parseJsonBody(req.body);
-  const idToken = typeof body?.idToken === 'string' ? body.idToken.trim() : '';
-  if (!idToken || idToken.length > 8192) {
-    await recordFailedLoginAttempt(clientId);
-    return jsonResponse(401, { error: 'Invalid authentication token.' });
-  }
-
-  const verified = await verifyFirebaseAdminIdToken(idToken);
-  if ('error' in verified) {
-    await recordFailedLoginAttempt(clientId);
-    return jsonResponse(401, { error: verified.error });
-  }
-
-  await clearLoginRateLimit(clientId);
-  const secure = isSecureRequest(req.headers);
-  const created = await createAdminSession(verified.claims.email, secure, 'firebase', req.headers);
-  if (!created) {
-    return jsonResponse(503, { error: 'Could not establish admin session.' });
-  }
-
-  await logAdminActivity('admin_firebase_login', 'session', null, `Signed in via Firebase (${verified.claims.email})`);
-
-  return jsonResponse(
-    200,
-    {
-      authenticated: true,
-      username: created.session.username,
-      authMethod: 'firebase',
       expiresAt: new Date(created.session.exp * 1000).toISOString(),
       csrfToken: created.session.csrfToken,
     },
@@ -422,7 +382,7 @@ export async function handleAdminLogout(req: UnifiedRequest): Promise<UnifiedRes
   }
 
   await revokeAdminSession(auth.session);
-  await logAdminActivity('admin_logout', 'session', null, 'Admin signed out');
+  await logAdminActivity('admin_logout', 'session', null, 'Admin signed out', auth.session.username);
 
   const secure = isSecureRequest(req.headers);
   return jsonResponse(
@@ -449,7 +409,7 @@ export async function handleAdminDeployHook(req: UnifiedRequest): Promise<Unifie
 
   const body = parseJsonBody(req.body);
   const summary = typeof body?.summary === 'string' ? body.summary.slice(0, 180) : 'Triggered site rebuild';
-  await logAdminActivity('deploy_hook', 'cms', null, summary);
+  await logAdminActivity('deploy_hook', 'cms', null, summary, auth.session.username);
   const deploy = await triggerVercelDeployHook();
   return jsonResponse(200, { deploy });
 }
@@ -669,8 +629,24 @@ export async function handleAdminPostsCollection(req: UnifiedRequest): Promise<U
     const auth = await requireAuthenticatedAdmin(req, true);
     if ('errorResponse' in auth) return auth.errorResponse;
 
-    return jsonResponse(400, {
-      error: 'Firebase Firestore CMS writes execute directly through the authenticated Firebase SDK.',
+    const body = parseJsonBody(req.body);
+    if (!body) {
+      return jsonResponse(400, { error: 'Invalid request payload.' });
+    }
+
+    const created = await createCmsPost(body as CmsMutationPayload, auth.session.username);
+    if ('error' in created) {
+      return jsonResponse(created.status, {
+        error: created.error,
+        seoReport: created.seoReport,
+      });
+    }
+
+    const deploy = created.post.status === 'published' ? await triggerVercelDeployHook() : null;
+    return jsonResponse(201, {
+      post: created.post,
+      seoReport: created.seoReport,
+      deploy,
     });
   }
 
@@ -678,8 +654,8 @@ export async function handleAdminPostsCollection(req: UnifiedRequest): Promise<U
 }
 
 export async function handleAdminPostItem(req: UnifiedRequest, id: string): Promise<UnifiedResponse> {
-  if (!id) {
-    return jsonResponse(400, { error: 'Missing post ID.' });
+  if (!id || id.length > 160) {
+    return jsonResponse(400, { error: 'Invalid post ID.' });
   }
 
   if (req.method === 'GET') {
@@ -694,12 +670,44 @@ export async function handleAdminPostItem(req: UnifiedRequest, id: string): Prom
     return jsonResponse(200, { post });
   }
 
-  if (req.method === 'PUT' || req.method === 'PATCH' || req.method === 'DELETE') {
+  if (req.method === 'PUT' || req.method === 'PATCH') {
     const auth = await requireAuthenticatedAdmin(req, true);
     if ('errorResponse' in auth) return auth.errorResponse;
 
-    return jsonResponse(400, {
-      error: 'Firebase Firestore CMS writes execute directly through the authenticated Firebase SDK.',
+    const body = parseJsonBody(req.body);
+    if (!body) {
+      return jsonResponse(400, { error: 'Invalid request payload.' });
+    }
+
+    const updated = await updateCmsPost(id, body as CmsMutationPayload, auth.session.username);
+    if ('error' in updated) {
+      return jsonResponse(updated.status, {
+        error: updated.error,
+        seoReport: updated.seoReport,
+      });
+    }
+
+    const deploy = updated.requiresRebuild ? await triggerVercelDeployHook() : null;
+    return jsonResponse(200, {
+      post: updated.post,
+      seoReport: updated.seoReport,
+      deploy,
+    });
+  }
+
+  if (req.method === 'DELETE') {
+    const auth = await requireAuthenticatedAdmin(req, true);
+    if ('errorResponse' in auth) return auth.errorResponse;
+
+    const deleted = await deleteCmsPost(id, auth.session.username);
+    if ('error' in deleted) {
+      return jsonResponse(deleted.status, { error: deleted.error });
+    }
+
+    const deploy = deleted.wasPublished ? await triggerVercelDeployHook() : null;
+    return jsonResponse(200, {
+      deletedId: deleted.deletedId,
+      deploy,
     });
   }
 
@@ -717,16 +725,13 @@ export async function handleAdminSettings(req: UnifiedRequest): Promise<UnifiedR
   }
 
   const status = getServerConfigStatus();
-  const fsHealth = await checkFirestoreConnectivity();
+  const fsHealth = await checkFirestoreAdminConnectivity();
 
   return jsonResponse(200, {
     account: {
       username: auth.session.username,
       authorIdentity: 'Anjan Kumar',
-      credentialsSource:
-        auth.session.authMethod === 'firebase'
-          ? 'Firebase Google Authentication (verified email)'
-          : 'Server environment variables (bcrypt/scrypt hashed)',
+      credentialsSource: 'Server-managed credentials',
     },
     session: {
       issuedAt: new Date(auth.session.iat * 1000).toISOString(),
@@ -742,9 +747,6 @@ export async function handleAdminSettings(req: UnifiedRequest): Promise<UnifiedR
       sessionSecretConfigured: status.sessionSecretConfigured,
       databaseConfigured: status.firebaseConfigured,
       databaseConnected: fsHealth.connected,
-      databaseDetail: fsHealth.detail,
-      firebaseProjectId: status.firebaseProjectId,
-      firebaseDatabaseId: status.firebaseDatabaseId,
       redisConfigured: status.redisConfigured,
       deployHookConfigured: status.deployHookConfigured,
       analyticsClientFlagEnabled: status.analyticsFlagEnabled,

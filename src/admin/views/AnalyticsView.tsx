@@ -1,29 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { User } from 'firebase/auth';
+import { useCallback, useEffect, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import { fetchAnalytics } from '../api';
 import { DailyLineChart, HorizontalBarChart } from '../components/Charts';
 import { DateRangeBar } from '../components/DateRangeBar';
-import {
-  subscribeFirestoreAnalytics,
-  type FirestoreDailyStatRow,
-  type FirestoreToolStatRow,
-} from '../firebaseCms';
-import {
-  mergeDailyToolRuns,
-  mergeDailyViews,
-  mergeToolUsageTotals,
-  mergeViewsByPage,
-} from '../realtimeMerge';
 import type { AnalyticsResponse, DateRangeFilter } from '../types';
 
 interface AnalyticsViewProps {
   rangeFilter: DateRangeFilter;
   onChangeRange: (next: DateRangeFilter) => void;
-  firebaseUser: User | null;
 }
 
-const EMPTY_COPY = 'No analytics data yet. Data will appear after tracking is configured.';
+const EMPTY_COPY = 'No analytics data recorded yet for the selected range.';
 
 function escapeCsvCell(value: string | number): string {
   const str = String(value);
@@ -64,12 +51,8 @@ function downloadAggregateCsv(data: AnalyticsResponse) {
   URL.revokeObjectURL(url);
 }
 
-export function AnalyticsView({ rangeFilter, onChangeRange, firebaseUser }: AnalyticsViewProps) {
-  const [serverData, setServerData] = useState<AnalyticsResponse | null>(null);
-  const [fsAnalytics, setFsAnalytics] = useState<{
-    dailyStats: FirestoreDailyStatRow[];
-    toolStats: FirestoreToolStatRow[];
-  } | null>(null);
+export function AnalyticsView({ rangeFilter, onChangeRange }: AnalyticsViewProps) {
+  const [data, setData] = useState<AnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,7 +61,7 @@ export function AnalyticsView({ rangeFilter, onChangeRange, firebaseUser }: Anal
       if (!silent) setLoading(true);
       setError(null);
       try {
-        setServerData(await fetchAnalytics(rangeFilter));
+        setData(await fetchAnalytics(rangeFilter));
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load analytics.');
       } finally {
@@ -97,60 +80,6 @@ export function AnalyticsView({ rangeFilter, onChangeRange, firebaseUser }: Anal
     }, 30_000);
     return () => clearInterval(timer);
   }, [load]);
-
-  useEffect(() => {
-    if (!firebaseUser) {
-      setFsAnalytics(null);
-      return;
-    }
-    return subscribeFirestoreAnalytics(
-      rangeFilter.from,
-      rangeFilter.to,
-      (stats) => setFsAnalytics(stats),
-      (errMessage) => setError((prev) => prev || errMessage)
-    );
-  }, [firebaseUser?.uid, rangeFilter.from, rangeFilter.to]);
-
-  const data = useMemo<AnalyticsResponse | null>(() => {
-    if (!serverData) return null;
-    if (!fsAnalytics || (fsAnalytics.dailyStats.length === 0 && fsAnalytics.toolStats.length === 0)) {
-      return serverData;
-    }
-    const viewsByDay = mergeDailyViews(
-      serverData.viewsByDay,
-      fsAnalytics.dailyStats,
-      rangeFilter.from,
-      rangeFilter.to
-    );
-    const viewsByPage = mergeViewsByPage(serverData.viewsByPage, fsAnalytics.dailyStats);
-    const toolUsageByTool = mergeToolUsageTotals(serverData.toolUsageByTool, fsAnalytics.toolStats);
-    const toolRunsByDay = mergeDailyToolRuns(
-      serverData.toolRunsByDay,
-      fsAnalytics.toolStats,
-      rangeFilter.from,
-      rangeFilter.to
-    );
-    const totalViewsInRange = viewsByPage.reduce((s, r) => s + r.views, 0);
-    const totalRunsInRange = toolUsageByTool.reduce((s, r) => s + r.runs, 0);
-    const totalFilesProcessed = toolUsageByTool.reduce((s, r) => s + r.filesCount, 0);
-    const totalPagesProcessed = toolUsageByTool.reduce((s, r) => s + r.pagesCount, 0);
-
-    return {
-      ...serverData,
-      databaseConfigured: true,
-      hasData: true,
-      summary: {
-        totalViewsInRange,
-        totalRunsInRange,
-        totalFilesProcessed,
-        totalPagesProcessed,
-      },
-      viewsByDay,
-      viewsByPage,
-      toolUsageByTool,
-      toolRunsByDay,
-    };
-  }, [serverData, fsAnalytics, rangeFilter.from, rangeFilter.to]);
 
   return (
     <div className="space-y-8">

@@ -1,13 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { User } from 'firebase/auth';
 import { LogOut, RefreshCw } from 'lucide-react';
 import { fetchSettings } from '../api';
-import { firebaseProjectInfo, testConnection } from '../firebaseClient';
 import type { SettingsResponse } from '../types';
 
 interface SettingsViewProps {
-  firebaseUser: User | null;
-  onConnectFirebase: () => Promise<void>;
   onLogout: () => void;
   loggingOut: boolean;
 }
@@ -20,25 +16,16 @@ function StatusLabel({ ok, yesLabel, noLabel }: { ok: boolean; yesLabel: string;
   );
 }
 
-export function SettingsView({
-  firebaseUser,
-  onConnectFirebase,
-  onLogout,
-  loggingOut,
-}: SettingsViewProps) {
+export function SettingsView({ onLogout, loggingOut }: SettingsViewProps) {
   const [data, setData] = useState<SettingsResponse | null>(null);
-  const [clientHealth, setClientHealth] = useState<{ reachable: boolean; detail: string } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [settingsRes, fsHealth] = await Promise.all([fetchSettings(), testConnection()]);
-      setData(settingsRes);
-      setClientHealth(fsHealth);
+      setData(await fetchSettings());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load settings.');
     } finally {
@@ -48,20 +35,7 @@ export function SettingsView({
 
   useEffect(() => {
     void load();
-  }, [firebaseUser?.uid]);
-
-  const handleConnect = async () => {
-    setConnecting(true);
-    setError(null);
-    try {
-      await onConnectFirebase();
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to connect Google Firebase account.');
-    } finally {
-      setConnecting(false);
-    }
-  };
+  }, []);
 
   return (
     <div className="space-y-8">
@@ -69,7 +43,7 @@ export function SettingsView({
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1F2421]">Settings</h1>
           <p className="mt-1 text-sm text-[#5C635F]">
-            Server-side security, Firebase Firestore, analytics, and SSG deploy hook readiness. Secret values are never displayed.
+            Session security and server integration status. Secret values are never displayed.
           </p>
         </div>
 
@@ -101,7 +75,7 @@ export function SettingsView({
                 <div className="py-3 flex items-center justify-between gap-4">
                   <dt className="text-[#5C635F]">Signed-in account</dt>
                   <dd className="font-mono text-xs font-semibold text-[#1F2421]">
-                    {firebaseUser?.email || data.account.username}
+                    {data.account.username}
                   </dd>
                 </div>
                 <div className="py-3 flex items-center justify-between gap-4">
@@ -111,26 +85,6 @@ export function SettingsView({
                 <div className="py-3 flex items-center justify-between gap-4">
                   <dt className="text-[#5C635F]">Authentication source</dt>
                   <dd className="text-xs text-[#1F2421] text-right">{data.account.credentialsSource}</dd>
-                </div>
-                <div className="py-3 flex items-center justify-between gap-4">
-                  <dt className="text-[#5C635F]">Firebase Auth (browser SDK)</dt>
-                  <dd className="flex items-center gap-2">
-                    <StatusLabel
-                      ok={Boolean(firebaseUser)}
-                      yesLabel={`Connected (${firebaseUser?.email || 'verified'})`}
-                      noLabel="Not connected"
-                    />
-                    {!firebaseUser && (
-                      <button
-                        type="button"
-                        disabled={connecting}
-                        onClick={() => void handleConnect()}
-                        className="px-2.5 py-1 rounded-lg bg-[#2D6A4F] text-white text-[11px] font-semibold hover:bg-[#23533D]"
-                      >
-                        {connecting ? 'Connecting...' : 'Connect'}
-                      </button>
-                    )}
-                  </dd>
                 </div>
                 <div className="py-3 flex items-center justify-between gap-4">
                   <dt className="text-[#5C635F]">Session expires</dt>
@@ -169,12 +123,12 @@ export function SettingsView({
               <h2 className="text-base font-semibold text-[#1F2421]">Infrastructure &amp; publishing</h2>
               <dl className="divide-y divide-[#E6E4DF] text-sm">
                 <div className="py-3 flex items-center justify-between gap-4">
-                  <dt className="text-[#5C635F]">Secret admin route</dt>
+                  <dt className="text-[#5C635F]">Admin route protection</dt>
                   <dd>
                     <StatusLabel
                       ok={data.integrations.adminPathConfigured}
-                      yesLabel="Configured (server-side)"
-                      noLabel="Missing ADMIN_PATH_TOKEN"
+                      yesLabel="Active"
+                      noLabel="Unavailable"
                     />
                   </dd>
                 </div>
@@ -183,48 +137,33 @@ export function SettingsView({
                   <dd>
                     <StatusLabel
                       ok={data.integrations.sessionSecretConfigured}
-                      yesLabel="Configured (SESSION_SECRET)"
-                      noLabel="Dev fallback only — set SESSION_SECRET"
+                      yesLabel="Active"
+                      noLabel="Unavailable"
                     />
                   </dd>
                 </div>
-                <div className="py-3 flex items-start justify-between gap-4">
-                  <div className="min-w-0">
-                    <dt className="text-[#5C635F]">Database (Firebase Firestore)</dt>
-                    <p className="text-xs text-[#5C635F] mt-0.5 break-all">
-                      Project:{' '}
-                      <span className="font-mono text-[#1F2421]">
-                        {data.integrations.firebaseProjectId || firebaseProjectInfo.projectId}
-                      </span>{' '}
-                      · DB:{' '}
-                      <span className="font-mono text-[#1F2421]">
-                        {data.integrations.firebaseDatabaseId || firebaseProjectInfo.firestoreDatabaseId}
-                      </span>
-                    </p>
-                    <p className="text-xs text-[#5C635F] mt-0.5">
-                      {clientHealth?.detail || data.integrations.databaseDetail}
-                    </p>
-                  </div>
-                  <dd className="shrink-0">
+                <div className="py-3 flex items-center justify-between gap-4">
+                  <dt className="text-[#5C635F]">Content database (server-side)</dt>
+                  <dd>
                     <StatusLabel
-                      ok={data.integrations.databaseConnected && (clientHealth?.reachable ?? true)}
+                      ok={data.integrations.databaseConfigured && data.integrations.databaseConnected}
                       yesLabel="Connected"
                       noLabel="Not connected"
                     />
                   </dd>
                 </div>
                 <div className="py-3 flex items-center justify-between gap-4">
-                  <dt className="text-[#5C635F]">Upstash Redis (analytics &amp; rate limit)</dt>
+                  <dt className="text-[#5C635F]">Rate limit &amp; analytics store</dt>
                   <dd>
                     <StatusLabel
                       ok={data.integrations.redisConfigured}
-                      yesLabel="Configured"
-                      noLabel="Not configured"
+                      yesLabel="Connected"
+                      noLabel="Fallback active"
                     />
                   </dd>
                 </div>
                 <div className="py-3 flex items-center justify-between gap-4">
-                  <dt className="text-[#5C635F]">Vercel Deploy Hook (SSG rebuilds)</dt>
+                  <dt className="text-[#5C635F]">Automatic site rebuild hook</dt>
                   <dd>
                     <StatusLabel
                       ok={data.integrations.deployHookConfigured}
@@ -238,8 +177,8 @@ export function SettingsView({
                   <dd>
                     <StatusLabel
                       ok={data.integrations.analyticsClientFlagEnabled}
-                      yesLabel="Enabled (VITE_ANALYTICS_ENABLED=true)"
-                      noLabel="Disabled (update Privacy Policy before enabling)"
+                      yesLabel="Enabled"
+                      noLabel="Disabled"
                     />
                   </dd>
                 </div>

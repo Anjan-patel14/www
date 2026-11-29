@@ -19,13 +19,10 @@ export interface DateRangeFilter {
 export interface SessionState {
   authenticated: boolean;
   username?: string;
-  authMethod?: 'password' | 'firebase';
+  authMethod?: 'password';
   expiresAt?: string;
   csrfToken: string | null;
   authConfigured: boolean;
-  passwordAuthConfigured?: boolean;
-  firebaseAuthConfigured?: boolean;
-  sessionSecretConfigured?: boolean;
 }
 
 export interface OverviewResponse {
@@ -62,7 +59,7 @@ export interface OverviewResponse {
     wordCount: number;
   }>;
   recentActivity: Array<{
-    id: number;
+    id: string | number;
     action: string;
     entity_type: string;
     entity_ref: string | null;
@@ -161,10 +158,10 @@ export interface PostsListResponse {
 }
 
 export interface PostMutationResponse {
-  status: number;
   post?: AdminPostItem;
-  validation?: SeoValidationReport;
-  deploy?: { triggered: boolean; message: string };
+  deletedId?: string;
+  seoReport?: SeoValidationReport;
+  deploy?: { triggered: boolean; message: string } | null;
   error?: string;
 }
 
@@ -188,9 +185,6 @@ export interface SettingsResponse {
     sessionSecretConfigured: boolean;
     databaseConfigured: boolean;
     databaseConnected: boolean;
-    databaseDetail: string;
-    firebaseProjectId?: string | null;
-    firebaseDatabaseId?: string | null;
     redisConfigured: boolean;
     deployHookConfigured: boolean;
     analyticsClientFlagEnabled: boolean;

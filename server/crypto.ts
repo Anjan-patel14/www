@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 
 // Precomputed dummy bcrypt hash (cost 10) used so timing stays uniform even when username is unknown
 const DUMMY_BCRYPT_HASH = '$2a$10$CwTycUXWue0Thq9StjUM0uJ8uY1kL7zW6f9s2aA9s6S9G9k9j9k9u';
+const BCRYPT_HASH_PATTERN = /^\$2[aby]\$\d{2}\$.{53}$/;
 
 export function sha256Hex(value: string): string {
   return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
@@ -49,47 +50,16 @@ export function verifyHmacPayload<T>(token: string, secret: string): T | null {
 }
 
 export async function verifyPasswordHash(plaintext: string, storedHash: string): Promise<boolean> {
-  if (!plaintext || !storedHash) {
+  if (!plaintext || !storedHash || !BCRYPT_HASH_PATTERN.test(storedHash)) {
     await bcrypt.compare(plaintext || 'invalid', DUMMY_BCRYPT_HASH);
     return false;
   }
 
-  // Support standard bcrypt hashes ($2a$, $2b$, $2y$)
-  if (/^\$2[aby]\$\d{2}\$/.test(storedHash)) {
-    try {
-      return await bcrypt.compare(plaintext, storedHash);
-    } catch {
-      return false;
-    }
+  try {
+    return await bcrypt.compare(plaintext, storedHash);
+  } catch {
+    return false;
   }
-
-  // Support Node native scrypt format: scrypt$<saltHex>$<derivedKeyHex>
-  if (storedHash.startsWith('scrypt$')) {
-    const parts = storedHash.split('$');
-    if (parts.length !== 3) {
-      return false;
-    }
-    const [, saltHex, expectedHex] = parts;
-    try {
-      const expectedBuf = Buffer.from(expectedHex, 'hex');
-      const derived = await new Promise<Buffer>((resolve, reject) => {
-        crypto.scrypt(plaintext, saltHex, expectedBuf.length, (err, key) => {
-          if (err) reject(err);
-          else resolve(key);
-        });
-      });
-      if (derived.length !== expectedBuf.length) {
-        return false;
-      }
-      return crypto.timingSafeEqual(derived, expectedBuf);
-    } catch {
-      return false;
-    }
-  }
-
-  // Reject plaintext or unsupported hash formats while keeping constant work
-  await bcrypt.compare(plaintext, DUMMY_BCRYPT_HASH);
-  return false;
 }
 
 export async function verifyAdminCredentials(

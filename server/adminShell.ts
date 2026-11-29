@@ -34,17 +34,10 @@ export function isMatchingAdminPath(rawPath: string): boolean {
     return false;
   }
   const clean = rawPath.split(/[?#]/)[0].replace(/^\/+|\/+$/g, '');
-  if (!clean) {
+  if (!clean || clean.includes('/')) {
     return false;
   }
-  const rawFirstSegment = clean.split('/')[0];
-  let decodedSegment = rawFirstSegment;
-  try {
-    decodedSegment = decodeURIComponent(rawFirstSegment);
-  } catch {
-    decodedSegment = rawFirstSegment;
-  }
-  return safeEqualStrings(decodedSegment, configuredToken);
+  return safeEqualStrings(clean, configuredToken);
 }
 
 export function buildAdminShellHtml(rootDir: string, useDevEntry = false): string {
@@ -61,8 +54,8 @@ export function buildAdminShellHtml(rootDir: string, useDevEntry = false): strin
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="robots" content="noindex, nofollow, noarchive" />
-    <meta name="googlebot" content="noindex, nofollow, noarchive" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="googlebot" content="noindex,nofollow" />
     <meta name="referrer" content="no-referrer" />
     <title>AJN PDF</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -91,5 +84,5 @@ export function readPublic404Html(rootDir: string): string {
       return fs.readFileSync(file, 'utf-8');
     }
   }
-  return '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="robots" content="noindex"><title>404 Not Found | AJN PDF</title></head><body><h1>404 Not Found</h1><p>The page you requested could not be found.</p><a href="/">Back to Home</a></body></html>';
+  return '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="robots" content="noindex,nofollow"><title>404 Not Found | AJN PDF</title></head><body><h1>404 Not Found</h1><p>The page you requested could not be found.</p><a href="/">Back to Home</a></body></html>';
 }

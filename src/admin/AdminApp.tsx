@@ -1,13 +1,7 @@
 import { Component, useCallback, useEffect, useState, type ReactNode } from 'react';
-import type { User } from 'firebase/auth';
-import { fetchSession, loginAdminWithFirebase, logoutAdmin, setUnauthorizedHandler } from './api';
+import { fetchSession, logoutAdmin, setUnauthorizedHandler } from './api';
 import { AdminGateScreen } from './components/AdminGateScreen';
 import { AdminLayout } from './components/AdminLayout';
-import {
-  signInWithGoogleForAdmin,
-  signOutFirebaseAdmin,
-  subscribeFirebaseAuth,
-} from './firebaseClient';
 import type { AdminNavSection, DateRangeFilter, SessionState } from './types';
 import { AnalyticsView } from './views/AnalyticsView';
 import { BlogManagerView } from './views/BlogManagerView';
@@ -18,15 +12,15 @@ import { ToolsView } from './views/ToolsView';
 
 class AdminErrorBoundary extends Component<
   { children: ReactNode },
-  { hasError: boolean; message: string }
+  { hasError: boolean }
 > {
   constructor(props: { children: ReactNode }) {
     super(props);
-    this.state = { hasError: false, message: '' };
+    this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(error: Error) {
-    return { hasError: true, message: error?.message || 'Unexpected admin workspace error.' };
+  static getDerivedStateFromError() {
+    return { hasError: true };
   }
 
   render() {
@@ -35,8 +29,8 @@ class AdminErrorBoundary extends Component<
         <main className="min-h-screen bg-[#FAF9F6] text-[#1F2421] flex items-center justify-center px-4">
           <div className="max-w-lg w-full bg-white border border-[#E6E4DF] rounded-2xl p-6 space-y-3">
             <h1 className="text-lg font-semibold text-[#9A4212]">Workspace error encountered</h1>
-            <p className="text-xs font-mono text-[#5C635F] break-all bg-[#FAF9F6] p-3 rounded-xl border border-[#E6E4DF]">
-              {this.state.message}
+            <p className="text-sm text-[#5C635F]">
+              An unexpected error occurred while rendering this view. Reload to continue.
             </p>
             <button
               type="button"
@@ -61,7 +55,6 @@ function createDefaultRange(): DateRangeFilter {
 
 export function AdminApp() {
   const [session, setSession] = useState<SessionState | null>(null);
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [bootLoading, setBootLoading] = useState(true);
   const [activeSection, setActiveSection] = useState<AdminNavSection>('overview');
   const [rangeFilter, setRangeFilter] = useState<DateRangeFilter>(createDefaultRange);
@@ -76,8 +69,6 @@ export function AdminApp() {
         authenticated: false,
         csrfToken: null,
         authConfigured: false,
-        firebaseAuthConfigured: false,
-        passwordAuthConfigured: false,
       });
     } finally {
       setBootLoading(false);
@@ -89,19 +80,11 @@ export function AdminApp() {
   }, [refreshSession]);
 
   useEffect(() => {
-    return subscribeFirebaseAuth((user) => {
-      setFirebaseUser(user);
-    });
-  }, []);
-
-  useEffect(() => {
     setUnauthorizedHandler(() => {
       setSession((prev) => ({
         authenticated: false,
         csrfToken: null,
-        authConfigured: prev?.authConfigured ?? true,
-        firebaseAuthConfigured: prev?.firebaseAuthConfigured ?? true,
-        passwordAuthConfigured: prev?.passwordAuthConfigured ?? false,
+        authConfigured: prev?.authConfigured ?? false,
       }));
       void refreshSession();
     });
@@ -111,22 +94,13 @@ export function AdminApp() {
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
-      await Promise.allSettled([logoutAdmin(), signOutFirebaseAdmin()]);
+      await logoutAdmin();
+    } catch {
+      // ignore logout transport errors and refresh session state
     } finally {
       setLoggingOut(false);
       setActiveSection('overview');
       await refreshSession();
-    }
-  };
-
-  const handleConnectFirebase = async () => {
-    const { idToken } = await signInWithGoogleForAdmin();
-    try {
-      await loginAdminWithFirebase(idToken);
-      await refreshSession();
-    } catch (err) {
-      await signOutFirebaseAdmin().catch(() => undefined);
-      throw err;
     }
   };
 
@@ -143,9 +117,6 @@ export function AdminApp() {
       <AdminErrorBoundary>
         <AdminGateScreen
           authConfigured={Boolean(session?.authConfigured)}
-          firebaseAuthConfigured={Boolean(session?.firebaseAuthConfigured)}
-          passwordAuthConfigured={Boolean(session?.passwordAuthConfigured)}
-          sessionSecretConfigured={session?.sessionSecretConfigured ?? true}
           onAuthenticated={(authenticatedSession) => {
             setSession(authenticatedSession);
             setActiveSection('overview');
@@ -160,7 +131,7 @@ export function AdminApp() {
       <AdminLayout
         activeSection={activeSection}
         onSelectSection={setActiveSection}
-        username={firebaseUser?.email || session.username || 'admin'}
+        username={session.username || 'admin'}
         onLogout={() => void handleLogout()}
         loggingOut={loggingOut}
       >
@@ -169,40 +140,29 @@ export function AdminApp() {
             rangeFilter={rangeFilter}
             onChangeRange={setRangeFilter}
             onNavigate={setActiveSection}
-            firebaseUser={firebaseUser}
           />
         )}
         {activeSection === 'analytics' && (
           <AnalyticsView
             rangeFilter={rangeFilter}
             onChangeRange={setRangeFilter}
-            firebaseUser={firebaseUser}
           />
         )}
         {activeSection === 'pages' && (
           <PagesView
             rangeFilter={rangeFilter}
             onChangeRange={setRangeFilter}
-            firebaseUser={firebaseUser}
           />
         )}
         {activeSection === 'tools' && (
           <ToolsView
             rangeFilter={rangeFilter}
             onChangeRange={setRangeFilter}
-            firebaseUser={firebaseUser}
           />
         )}
-        {activeSection === 'blog' && (
-          <BlogManagerView
-            firebaseUser={firebaseUser}
-            onConnectFirebase={handleConnectFirebase}
-          />
-        )}
+        {activeSection === 'blog' && <BlogManagerView />}
         {activeSection === 'settings' && (
           <SettingsView
-            firebaseUser={firebaseUser}
-            onConnectFirebase={handleConnectFirebase}
             onLogout={() => void handleLogout()}
             loggingOut={loggingOut}
           />

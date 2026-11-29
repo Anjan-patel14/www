@@ -1,27 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { User } from 'firebase/auth';
+import { useCallback, useEffect, useState } from 'react';
 import { ExternalLink, Search } from 'lucide-react';
 import { fetchPages } from '../api';
 import { DateRangeBar } from '../components/DateRangeBar';
-import {
-  subscribeFirestoreAnalytics,
-  subscribeFirestorePosts,
-  type FirestoreDailyStatRow,
-} from '../firebaseCms';
-import type { AdminPostItem, DateRangeFilter, PagesResponse } from '../types';
+import type { DateRangeFilter, PagesResponse } from '../types';
 
 interface PagesViewProps {
   rangeFilter: DateRangeFilter;
   onChangeRange: (next: DateRangeFilter) => void;
-  firebaseUser: User | null;
 }
 
 type PageGroupFilter = 'All' | 'Core' | 'Tool' | 'Blog' | 'Policy';
 
-export function PagesView({ rangeFilter, onChangeRange, firebaseUser }: PagesViewProps) {
-  const [serverData, setServerData] = useState<PagesResponse | null>(null);
-  const [fsPosts, setFsPosts] = useState<AdminPostItem[] | null>(null);
-  const [fsDaily, setFsDaily] = useState<FirestoreDailyStatRow[] | null>(null);
+export function PagesView({ rangeFilter, onChangeRange }: PagesViewProps) {
+  const [data, setData] = useState<PagesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -32,7 +23,7 @@ export function PagesView({ rangeFilter, onChangeRange, firebaseUser }: PagesVie
       if (!silent) setLoading(true);
       setError(null);
       try {
-        setServerData(await fetchPages(rangeFilter));
+        setData(await fetchPages(rangeFilter));
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load pages.');
       } finally {
@@ -51,80 +42,6 @@ export function PagesView({ rangeFilter, onChangeRange, firebaseUser }: PagesVie
     }, 30_000);
     return () => clearInterval(timer);
   }, [load]);
-
-  useEffect(() => {
-    if (!firebaseUser) {
-      setFsPosts(null);
-      setFsDaily(null);
-      return;
-    }
-    const unsubPosts = subscribeFirestorePosts(
-      (posts) => setFsPosts(posts),
-      (errMessage) => setError((prev) => prev || errMessage)
-    );
-    const unsubStats = subscribeFirestoreAnalytics(
-      rangeFilter.from,
-      rangeFilter.to,
-      (stats) => setFsDaily(stats.dailyStats),
-      (errMessage) => setError((prev) => prev || errMessage)
-    );
-    return () => {
-      unsubPosts();
-      unsubStats();
-    };
-  }, [firebaseUser?.uid, rangeFilter.from, rangeFilter.to]);
-
-  const data = useMemo<PagesResponse | null>(() => {
-    if (!serverData) return null;
-    const viewsByPath = new Map<string, number>();
-    if (fsDaily) {
-      for (const row of fsDaily) {
-        if (row.page) {
-          viewsByPath.set(row.page, (viewsByPath.get(row.page) || 0) + row.views);
-        }
-      }
-    }
-
-    const staticBlogPaths = new Set((serverData.staticBaselineSlugs || []).map((slug) => `/blog/${slug}`));
-    const fsByPath = new Map((fsPosts || []).map((post) => [`/blog/${post.slug}`, post]));
-
-    const pageMap = new Map<string, PagesResponse['pages'][number]>();
-    for (const p of serverData.pages) {
-      if (fsPosts && p.group === 'Blog') {
-        const fsMatch = fsByPath.get(p.path);
-        if (fsMatch && fsMatch.status !== 'published') {
-          continue;
-        }
-        if (!fsMatch && !staticBlogPaths.has(p.path)) {
-          continue;
-        }
-      }
-      pageMap.set(p.path, { ...p, views: p.views + (viewsByPath.get(p.path) || 0) });
-    }
-
-    if (fsPosts) {
-      for (const post of fsPosts) {
-        if (post.status !== 'published') continue;
-        const pPath = `/blog/${post.slug}`;
-        const existing = pageMap.get(pPath);
-        pageMap.set(pPath, {
-          path: pPath,
-          title: post.title,
-          group: 'Blog',
-          canonicalUrl: `https://www.ajnpdf.com${pPath}`,
-          views: existing ? existing.views : viewsByPath.get(pPath) || 0,
-        });
-      }
-    }
-
-    const pages = [...pageMap.values()].sort((a, b) => b.views - a.views);
-    return {
-      ...serverData,
-      databaseConfigured: serverData.databaseConfigured || Boolean(firebaseUser),
-      totalPublicPages: pages.length,
-      pages,
-    };
-  }, [serverData, fsPosts, fsDaily, firebaseUser]);
 
   const filtered = (data?.pages || []).filter((page) => {
     if (group !== 'All' && page.group !== group) return false;
