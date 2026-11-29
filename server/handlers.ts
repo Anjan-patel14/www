@@ -156,7 +156,8 @@ export async function handleGate(
   }
 
   const query = normalizeQuery(req);
-  const candidatePath = query.path || req.path || req.url.split('?')[0] || '/';
+  const rawCandidate = query.path || req.path || req.url.split('?')[0] || '/';
+  const candidatePath = rawCandidate.replace(/\/+/g, '/');
 
   if (isMatchingAdminPath(candidatePath)) {
     return {

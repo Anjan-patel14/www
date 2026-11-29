@@ -7,7 +7,7 @@
     "api/gate.ts": {
       "includeFiles": "{server/admin-manifest.json,dist/404/index.html,dist/404.html}"
     },
-    "api/admin/**/*.ts": {
+    "api/admin/[...slug].ts": {
       "includeFiles": "firebase-applet-config.json"
     }
   },
